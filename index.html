@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>グローバルプロガイド 練習</title>
+<style>
+:root{--main:#1F3864;--bg:#f4f6fa;--card:#fff;--text:#222;--sub:#666;--ok:#1e8a3a;--ng:#c00000;--sel:#fff2cc;--line:#d6dbe4}
+@media (prefers-color-scheme:dark){:root{--bg:#14171c;--card:#1f242c;--text:#eee;--sub:#aaa;--sel:#4a4220;--line:#3a414c}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Yu Gothic",sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+header{background:var(--main);color:#fff;padding:10px 14px;display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center}
+header h1{font-size:17px;margin:0}
+header #user{font-size:12px}
+main{max-width:760px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 12px}
+h2{font-size:17px;margin:0 0 8px}
+button{font-size:16px;padding:12px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;width:100%;margin:4px 0}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--main);color:#fff;border-color:var(--main);font-weight:bold}
+button.small{width:auto;font-size:13px;padding:6px 10px;margin:0}
+button:focus-visible,input:focus-visible{outline:3px solid #f0a500;outline-offset:2px}
+.choice{text-align:left;display:block}
+.choice.sel{background:var(--sel);border:2px solid var(--main)}
+.choice b{display:inline-block;width:1.6em}
+.qtext{font-size:17px;font-weight:bold}
+.pillar{font-size:12px;color:var(--sub);margin:0}
+.badge{font-size:12px;background:var(--ng);color:#fff;border-radius:4px;padding:1px 6px;vertical-align:middle}
+.bar{display:flex;justify-content:space-between;font-size:13px;color:var(--sub);margin-bottom:6px}
+.nav{display:flex;gap:8px}
+.chk{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:15px}
+.chk input{width:22px;height:22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px;margin-top:8px}
+.cell{padding:8px 0;margin:0;font-size:14px}
+.cell.done{background:var(--sel)}
+.cell.cur{border:2px solid var(--main)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border:1px solid var(--line);padding:6px;text-align:center}
+th{background:var(--main);color:#fff;font-weight:normal}
+.scroll{overflow-x:auto}
+.ok{color:var(--ok);font-weight:bold}.ng{color:var(--ng);font-weight:bold}
+.big{font-size:28px;font-weight:bold;margin:0}
+.item{border-top:1px solid var(--line);padding:10px 0}
+.item:first-of-type{border-top:none}
+.note{font-size:13px;color:var(--sub)}
+.warn{color:var(--ng)}
+input[type=email]{font-size:16px;padding:10px;width:100%;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:6px 0;word-break:break-all}
+svg{width:100%;height:auto}
+summary{cursor:pointer;font-weight:bold}
+</style>
+</head>
+<body>
+<header><h1>グローバルプロガイド 練習</h1><div id="user"></div></header>
+<main id="app"><p>読み込み中…</p></main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, getDocs, setDoc, deleteDoc, addDoc, collection, query, orderBy, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ======== 設定（入力済み） ========
+const firebaseConfig = {
+  apiKey: "AIzaSyCHCzT6K8DFlEHgm4geDDzY_mqpN5vCN58",
+  authDomain: "global-pro-guide.firebaseapp.com",
+  projectId: "global-pro-guide",
+  storageBucket: "global-pro-guide.firebasestorage.app",
+  messagingSenderId: "292661289493",
+  appId: "1:292661289493:web:e4e75e68e99b56096ae41c"
+};
+const ADMIN_EMAIL = "tonosaman1977@gmail.com";
+// ==================================
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const $app = document.getElementById("app");
+const $user = document.getElementById("user");
+const KANA = ["ア", "イ", "ウ", "エ"];
+let me = null, isAdmin = false, QS = [], RESULTS = [], exam = null;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener("click", fn); };
+const pillars = () => { const p = []; QS.forEach(q => { if (!p.includes(q.pillar)) p.push(q.pillar); }); return p; };
+const qByNo = no => QS.find(q => q.no === no);
+
+// ---------- ログイン ----------
+onAuthStateChanged(auth, async user => {
+  me = user;
+  if (!user) { $user.innerHTML = ""; return showLogin(); }
+  $user.innerHTML = `<span>${esc(user.email)}</span> <button id="logout" class="small">ログアウト</button>`;
+  on("logout", () => signOut(auth));
+  const email = (user.email || "").toLowerCase();
+  isAdmin = email === ADMIN_EMAIL.toLowerCase();
+  let ok = isAdmin;
+  if (!ok) {
+    try { ok = (await getDoc(doc(db, "allowed", email))).exists(); } catch (e) { ok = false; }
+  }
+  if (!ok) return showDenied(email);
+  $app.innerHTML = "<p>読み込み中…</p>";
+  try { await loadAll(); } catch (e) { $app.innerHTML = `<p class="warn">読み込みに失敗しました：${esc(e.message)}</p>`; return; }
+  showHome();
+});
+
+function showLogin() {
+  $app.innerHTML = `<section class="card"><h2>ログイン</h2>
+    <p>受講生専用です。登録されたGoogleアカウントでログインしてください。</p>
+    <button id="login" class="primary">Googleでログイン</button>
+    <p id="loginMsg" class="warn"></p></section>`;
+  on("login", async () => {
+    try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+    catch (e) { document.getElementById("loginMsg").textContent = "ログインできませんでした：" + e.message; }
+  });
+}
+
+function showDenied(email) {
+  $app.innerHTML = `<section class="card"><h2>利用できません</h2>
+    <p>${esc(email)} は登録されていません。管理者に登録を依頼してください。</p></section>`;
+}
+
+async function loadAll() {
+  const qs = await getDocs(collection(db, "questions"));
+  QS = qs.docs.map(d => d.data()).sort((a, b) => a.no - b.no);
+  const rs = await getDocs(query(collection(db, "users", me.uid, "results"), orderBy("at", "asc")));
+  RESULTS = rs.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+// ---------- ホーム ----------
+function showHome() {
+  const last = RESULTS[RESULTS.length - 1];
+  const reviewNos = last ? [...new Set([...(last.wrong || []), ...(last.unsure || [])])].sort((a, b) => a - b) : [];
+  const reviewList = reviewNos.map(qByNo).filter(Boolean);
+  $app.innerHTML = `
+  <section class="card"><h2>予想模試（全${QS.length}問）</h2>
+    ${QS.length ? "" : `<p class="warn">問題がまだ登録されていません。${isAdmin ? "管理画面から登録してください。" : "管理者に連絡してください。"}</p>`}
+    <button id="startAll" class="primary" ${QS.length ? "" : "disabled"}>全問に挑戦する</button>
+    <button id="startReview" ${reviewList.length ? "" : "disabled"}>前回の×と自信なしだけ（${reviewList.length}問）</button>
+    <p class="note">履歴に残るのは「全問に挑戦する」の結果だけです。</p></section>
+  <section class="card"><h2>成績</h2>
+    ${last ? `<p>前回：${esc(last.date)}　${last.total}点（<span class="${last.pass ? "ok" : "ng"}">${last.pass ? "合格" : "不合格"}</span>）</p>` : "<p>まだ記録がありません。</p>"}
+    <button id="goHist" ${RESULTS.length ? "" : "disabled"}>履歴とグラフを見る</button></section>
+  ${isAdmin ? `<section class="card"><h2>管理</h2><button id="goAdmin">管理画面（受講生の登録・問題の登録）</button></section>` : ""}`;
+  on("startAll", () => startExam(QS.slice(), true));
+  on("startReview", () => startExam(reviewList, false));
+  on("goHist", showHistory);
+  on("goAdmin", showAdmin);
+}
+
+// ---------- 出題 ----------
+function startExam(list, full) {
+  const last = RESULTS[RESULTS.length - 1];
+  exam = { list, full, idx: 0, ans: {}, unsure: new Set(), prevWrong: new Set(last ? last.wrong || [] : []) };
+  showQ();
+}
+
+function showQ() {
+  const q = exam.list[exam.idx], n = exam.list.length;
+  const answered = exam.list.filter(x => exam.ans[x.no]).length;
+  $app.innerHTML = `
+  <div class="bar"><span>${exam.idx + 1} / ${n}</span><span>回答済み ${answered} / ${n}</span></div>
+  <section class="card">
+    <p class="pillar">${esc(q.pillar)}</p>
+    <h2>Q${q.no} ${exam.prevWrong.has(q.no) ? '<span class="badge">前回×</span>' : ""}</h2>
+    <p class="qtext">${esc(q.text)}</p>
+    <div>${q.choices.map((c, i) => `<button type="button" class="choice ${exam.ans[q.no] === KANA[i] ? "sel" : ""}" data-k="${KANA[i]}"><b>${KANA[i]}</b>${esc(c)}</button>`).join("")}</div>
+    <label class="chk"><input type="checkbox" id="unsure" ${exam.unsure.has(q.no) ? "checked" : ""}>自信なし</label>
+  </section>
+  <div class="nav"><button id="prev" ${exam.idx ? "" : "disabled"}>← 前へ</button><button id="next" ${exam.idx < n - 1 ? "" : "disabled"}>次へ →</button></div>
+  <details class="card"><summary>問題番号から選ぶ</summary>
+    <div class="grid">${exam.list.map((x, i) => `<button type="button" class="cell ${exam.ans[x.no] ? "done" : ""} ${i === exam.idx ? "cur" : ""}" data-i="${i}">${x.no}</button>`).join("")}</div></details>
+  <button id="finish" class="primary">答え合わせ</button>
+  <button id="quit">やめてホームへ（記録しません）</button>`;
+  $app.querySelectorAll(".choice").forEach(b => b.addEventListener("click", () => { exam.ans[q.no] = b.dataset.k; showQ(); }));
+  $app.querySelectorAll(".cell").forEach(b => b.addEventListener("click", () => { exam.idx = Number(b.dataset.i); showQ(); }));
+  document.getElementById("unsure").addEventListener("change", e => { e.target.checked ? exam.unsure.add(q.no) : exam.unsure.delete(q.no); });
+  on("prev", () => { exam.idx--; showQ(); });
+  on("next", () => { exam.idx++; showQ(); });
+  on("quit", () => { if (confirm("やめますか？この回は記録されません。")) showHome(); });
+  on("finish", () => {
+    const left = n - exam.list.filter(x => exam.ans[x.no]).length;
+    if (left && !confirm(`未回答が${left}問あります。答え合わせをしますか？（未回答は×になります）`)) return;
+    grade();
+  });
+  window.scrollTo(0, 0);
+}
+
+// ---------- 答え合わせ・採点 ----------
+async function grade() {
+  const P = pillars().filter(p => exam.list.some(q => q.pillar === p));
+  const scores = P.map(p => {
+    const qs = exam.list.filter(q => q.pillar === p);
+    const c = qs.filter(q => exam.ans[q.no] === q.answer).length;
+    return { pillar: p, n: qs.length, score: c * 2, max: qs.length * 2, line: qs.length };
+  });
+  const wrong = exam.list.filter(q => exam.ans[q.no] !== q.answer).map(q => q.no);
+  const unsure = [...exam.unsure].sort((a, b) => a - b);
+  const total = scores.reduce((s, x) => s + x.score, 0);
+  const max = exam.list.length * 2;
+  const passLine = Math.ceil(max * 0.7);
+  const pass = total >= passLine && scores.every(s => s.score >= s.line);
+  let saveMsg = "";
+  if (exam.full) {
+    const rec = { date: new Date().toLocaleDateString("ja-JP"), total, pass, scores, wrong, unsure, answers: exam.ans };
+    try {
+      await addDoc(collection(db, "users", me.uid, "results"), { ...rec, at: serverTimestamp() });
+      RESULTS.push(rec);
+      saveMsg = '<p class="note">履歴に保存しました。</p>';
+    } catch (e) { saveMsg = `<p class="warn">履歴の保存に失敗しました：${esc(e.message)}</p>`; }
+  }
+  const item = (no, showMine) => {
+    const q = qByNo(no), mine = exam.ans[no];
+    const mineText = mine ? `${mine}：${esc(q.choices[KANA.indexOf(mine)])}` : "（未回答）";
+    return `<div class="item"><p class="pillar">${esc(q.pillar)}</p><b>Q${no}　${esc(q.text)}</b>
+      ${showMine ? `<p class="ng">あなたの答え　${mineText}</p>` : ""}
+      <p class="ok">正解　${q.answer}：${esc(q.choices[KANA.indexOf(q.answer)])}</p>
+      <p>${esc(q.explain)}</p><p class="note">復習先：${esc(q.chapter)}　${esc(q.page)}</p></div>`;
+  };
+  const unsureOk = unsure.filter(no => !wrong.includes(no));
+  $app.innerHTML = `
+  <section class="card"><h2>結果${exam.full ? "" : "（復習モード・記録なし）"}</h2>
+    <p class="big">${total} / ${max}点　${exam.full ? `<span class="${pass ? "ok" : "ng"}">${pass ? "合格" : "不合格"}</span>` : ""}</p>
+    ${exam.full ? `<p class="note">合格：合計${passLine}点以上、かつ3つの柱すべてが合格ライン以上</p>` : ""}
+    <div class="scroll"><table><tr><th>柱</th><th>得点</th><th>合格ライン</th><th>判定</th></tr>
+    ${scores.map(s => `<tr><td style="text-align:left">${esc(s.pillar)}</td><td>${s.score}/${s.max}</td><td>${s.line}点以上</td><td class="${s.score >= s.line ? "ok" : "ng"}">${s.score >= s.line ? "達成" : "未達"}</td></tr>`).join("")}
+    </table></div>${saveMsg}</section>
+  <section class="card"><h2>間違えた問題（${wrong.length}問）</h2>${wrong.length ? wrong.map(no => item(no, true)).join("") : "<p>全問正解です。</p>"}</section>
+  <section class="card"><h2>自信なし（正解していた問題：${unsureOk.length}問）</h2>${unsureOk.length ? unsureOk.map(no => item(no, false)).join("") : "<p>ありません。</p>"}</section>
+  <button id="home" class="primary">ホームへ</button>`;
+  on("home", showHome);
+  window.scrollTo(0, 0);
+}
+
+// ---------- 履歴・グラフ ----------
+function lineChart(labels, series, maxY, refY, fmt) {
+  const W = 600, H = 260, L = 44, R = 12, T = 14, B = 54;
+  const n = labels.length, x = i => L + (n === 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1));
+  const y = v => T + (H - T - B) * (1 - v / maxY);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  for (let k = 0; k <= 4; k++) { const v = maxY * k / 4; s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#8884" /><text x="${L - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="currentColor">${fmt(v)}</text>`; }
+  s += `<line x1="${L}" x2="${W - R}" y1="${y(refY)}" y2="${y(refY)}" stroke="#C00000" stroke-dasharray="6 4" stroke-width="2"/>`;
+  labels.forEach((t, i) => { s += `<text x="${x(i)}" y="${H - B + 16}" font-size="11" text-anchor="middle" fill="currentColor">${esc(t)}</text>`; });
+  series.forEach(se => {
+    s += `<polyline fill="none" stroke="${se.color}" stroke-width="3" points="${se.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}"/>`;
+    se.values.forEach((v, i) => { s += `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${se.color}"/>`; });
+  });
+  let lx = L;
+  [...series, { name: "合格ライン", color: "#C00000" }].forEach(se => { s += `<rect x="${lx}" y="${H - 22}" width="12" height="12" fill="${se.color}"/><text x="${lx + 16}" y="${H - 12}" font-size="12" fill="currentColor">${esc(se.name)}</text>`; lx += 30 + se.name.length * 12; });
+  return s + "</svg>";
+}
+
+function showHistory() {
+  const P = pillars();
+  const rows = RESULTS.map((r, i) => {
+    const prev = RESULTS[i - 1];
+    const sc = p => (r.scores.find(s => s.pillar === p) || {}).score ?? "";
+    return `<tr><td>${i + 1}</td><td>${esc(r.date)}</td>${P.map(p => `<td>${sc(p)}</td>`).join("")}<td><b>${r.total}</b></td>
+      <td class="${r.pass ? "ok" : "ng"}">${r.pass ? "合格" : "不合格"}</td><td>${r.wrong.length}</td>
+      <td>${prev ? (r.total - prev.total >= 0 ? "+" : "") + (r.total - prev.total) : ""}</td>
+      <td style="text-align:left">${r.wrong.map(n => "Q" + n).join("、")}</td></tr>`;
+  }).reverse().join("");
+  const cnt = {};
+  RESULTS.forEach(r => r.wrong.forEach(n => { cnt[n] = (cnt[n] || 0) + 1; }));
+  const rep = Object.keys(cnt).map(Number).filter(n => cnt[n] >= 2).sort((a, b) => cnt[b] - cnt[a] || a - b);
+  const last8 = RESULTS.slice(-8), off = RESULTS.length - last8.length;
+  const labels = last8.map((r, i) => `第${off + i + 1}回`);
+  const colors = ["#2E75B6", "#ED7D31", "#70AD47"];
+  const chart1 = lineChart(labels, [{ name: "合計点", color: "#1F3864", values: last8.map(r => r.total) }], 100, 70, v => v);
+  const chart2 = lineChart(labels, P.map((p, k) => ({ name: p.replace(/^[①②③]/, ""), color: colors[k % 3], values: last8.map(r => { const s = r.scores.find(x => x.pillar === p); return s ? s.score / s.max * 100 : 0; }) })), 100, 50, v => v + "%");
+  $app.innerHTML = `
+  <section class="card"><h2>合計点の推移（直近8回・合格ライン70点）</h2>${chart1}</section>
+  <section class="card"><h2>柱別の得点率（合格ライン50%）</h2>${chart2}</section>
+  <section class="card"><h2>繰り返し間違えた問題</h2>
+    ${rep.length ? `<table><tr><th>問題</th><th>回数</th><th style="text-align:left">問題文</th></tr>${rep.map(n => `<tr><td>Q${n}</td><td class="ng">${cnt[n]}</td><td style="text-align:left">${esc((qByNo(n) || {}).text)}</td></tr>`).join("")}</table>` : "<p>ありません。</p>"}</section>
+  <section class="card"><h2>履歴（新しい順）</h2><div class="scroll"><table>
+    <tr><th>回</th><th>実施日</th>${P.map(p => `<th>${esc(p)}</th>`).join("")}<th>合計</th><th>判定</th><th>間違い数</th><th>前回比</th><th>間違えた問題</th></tr>${rows}</table></div></section>
+  <button id="home" class="primary">ホームへ</button>`;
+  on("home", showHome);
+  window.scrollTo(0, 0);
+}
+
+// ---------- 管理画面（管理者だけ） ----------
+async function showAdmin() {
+  if (!isAdmin) return showHome();
+  let list = [];
+  try { list = (await getDocs(collection(db, "allowed"))).docs.map(d => d.id).sort(); } catch (e) { alert("読み込み失敗：" + e.message); }
+  $app.innerHTML = `
+  <section class="card"><h2>受講生の登録（${list.length}人）</h2>
+    <input type="email" id="newMail" placeholder="受講生のGoogleアカウント（メールアドレス）" autocomplete="off">
+    <button id="addMail" class="primary">登録する</button>
+    <div>${list.map(m => `<div class="row"><span>${esc(m)}</span><button type="button" class="small del" data-m="${esc(m)}">削除</button></div>`).join("") || '<p class="note">まだ登録がありません。</p>'}</div></section>
+  <section class="card"><h2>問題の登録</h2>
+    <p class="note">「問題データ」シートのあるExcelを選ぶと、問題をまとめて登録（上書き）します。現在の登録数：${QS.length}問</p>
+    <input type="file" id="xls" accept=".xlsx">
+    <p id="impMsg" aria-live="polite"></p></section>
+  <button id="home">ホームへ</button>`;
+  on("home", showHome);
+  on("addMail", async () => {
+    const m = document.getElementById("newMail").value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) return alert("メールアドレスを正しく入力してください。");
+    try { await setDoc(doc(db, "allowed", m), { addedAt: serverTimestamp() }); showAdmin(); } catch (e) { alert("登録失敗：" + e.message); }
+  });
+  $app.querySelectorAll(".del").forEach(b => b.addEventListener("click", async () => {
+    if (!confirm(b.dataset.m + " を削除しますか？")) return;
+    try { await deleteDoc(doc(db, "allowed", b.dataset.m)); showAdmin(); } catch (e) { alert("削除失敗：" + e.message); }
+  }));
+  document.getElementById("xls").addEventListener("change", async e => {
+    const f = e.target.files[0], msg = document.getElementById("impMsg");
+    if (!f) return;
+    msg.textContent = "読み込み中…";
+    try {
+      const XLSX = await import("https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs");
+      const wb = XLSX.read(await f.arrayBuffer());
+      const ws = wb.Sheets["問題データ"];
+      if (!ws) throw new Error("「問題データ」シートが見つかりません。");
+      const rows = XLSX.utils.sheet_to_json(ws, { defval: "" });
+      const qs = rows.filter(r => r["番号"] !== "").map(r => ({
+        no: Number(r["番号"]), pillar: String(r["柱"]), text: String(r["問題文"]),
+        choices: [String(r["ア"]), String(r["イ"]), String(r["ウ"]), String(r["エ"])],
+        answer: String(r["正解"]).trim(), explain: String(r["解説"]), chapter: String(r["復習先（章）"]), page: String(r["ページ"])
+      }));
+      const bad = qs.filter(q => !q.no || !KANA.includes(q.answer));
+      if (!qs.length || bad.length) throw new Error("番号または正解（ア〜エ）が正しくない行があります。");
+      const batch = writeBatch(db);
+      (await getDocs(collection(db, "questions"))).docs.forEach(d => batch.delete(d.ref));
+      qs.forEach(q => batch.set(doc(db, "questions", "q" + String(q.no).padStart(3, "0")), q));
+      await batch.commit();
+      QS = qs.sort((a, b) => a.no - b.no);
+      msg.textContent = `${qs.length}問を登録しました。`;
+    } catch (err) { msg.textContent = "登録できませんでした：" + err.message; }
+  });
+}
+</script>
+</body>
+</html>
