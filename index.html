@@ -551,7 +551,7 @@ function lineChart(labels, series, maxY, refY, fmt) {
  let s = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
  for (let k = 0; k <= 4; k++) {
  const v = maxY * k / 4;
- s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#8884" />`;
+ s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#8884" />";
  s += `<text x="${L - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="currentColor">${fmt(v)}</text>`;
  }
  s += `<line x1="${L}" x2="${W - R}" y1="${y(refY)}" y2="${y(refY)}" stroke="#C00000" stroke-dasharray="6 4" stroke-width="2"/>`;
@@ -725,6 +725,18 @@ async function showAdmin() {
  現在のテキスト問題：${EXTRA.length}問
  </p>
  </section>
+
+ <section class="card">
+ <h2>追加118問の解説登録</h2>
+ <p class="note">
+ 「解説データ」シートがあるExcelを選んでください。
+ 追加118問の解説だけを登録します。
+ 問題文・選択肢・正解・既存50問・成績履歴は変更しません。
+ </p>
+ <input type="file" id="explainXls" accept=".xlsx">
+ <p id="explainMsg" aria-live="polite"></p>
+ </section>
+
  <button id="home">ホームへ</button>
  `;
  on("home", showHome);
@@ -914,6 +926,128 @@ async function showAdmin() {
  msg.textContent =
  "登録できませんでした：" + err.message;
  }
+ });
+
+ // ---------- 追加118問の解説登録 ----------
+ document.getElementById("explainXls").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  const msg = document.getElementById("explainMsg");
+
+  if (!f) return;
+
+  msg.textContent = "解説データを確認中…";
+
+  try {
+   const XLSX = await import(
+    "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs"
+   );
+
+   const wb = XLSX.read(await f.arrayBuffer());
+   const ws = wb.Sheets["解説データ"];
+
+   if (!ws) {
+    throw new Error("「解説データ」シートが見つかりません。");
+   }
+
+   const rows = XLSX.utils.sheet_to_json(ws, { defval: "" });
+
+   if (rows.length !== 118) {
+    throw new Error(
+     `解説は118問必要です。現在${rows.length}問です。`
+    );
+   }
+
+   const explanations = rows.map(r => ({
+    no: Number(r["番号"]),
+    type: String(r["種類"]).trim(),
+    explain: String(r["解説"]).trim()
+   }));
+
+   const seen = new Set();
+
+   for (const r of explanations) {
+    const expectedType =
+     r.no >= 51 && r.no <= 101 ? "confirm" :
+     r.no >= 102 && r.no <= 168 ? "scene" : "";
+
+    if (
+     !Number.isInteger(r.no) ||
+     !expectedType ||
+     r.type !== expectedType ||
+     !r.explain ||
+     seen.has(r.no)
+    ) {
+     throw new Error(
+      `解説データに不備があります。番号：${r.no}`
+     );
+    }
+
+    seen.add(r.no);
+   }
+
+   if (seen.size !== 118) {
+    throw new Error("118問の番号がそろっていません。");
+   }
+
+   // Firebaseに登録済みの追加問題を確認
+   const current = await getDocs(
+    collection(db, "practiceQuestions")
+   );
+
+   const existing = new Map();
+
+   current.docs.forEach(d => {
+    const q = d.data();
+    existing.set(q.no, { ref: d.ref, data: q });
+   });
+
+   if (existing.size !== 118) {
+    throw new Error(
+     `Firebaseの追加問題が118問ではありません。現在${existing.size}問です。`
+    );
+   }
+
+   for (const r of explanations) {
+    const old = existing.get(r.no);
+
+    if (!old || old.data.type !== r.type) {
+     throw new Error(
+      `問題番号${r.no}の登録内容が一致しません。`
+     );
+    }
+   }
+
+   // 解説フィールドだけ更新する
+   // 問題文・選択肢・正解などは変更しない
+   const batch = writeBatch(db);
+
+   explanations.forEach(r => {
+    const old = existing.get(r.no);
+
+    batch.update(old.ref, {
+     explain: r.explain
+    });
+   });
+
+   await batch.commit();
+
+   // 画面上の問題データにも解説を反映
+   const explainMap = new Map(
+    explanations.map(r => [r.no, r.explain])
+   );
+
+   EXTRA = EXTRA.map(q => ({
+    ...q,
+    explain: explainMap.get(q.no) ?? q.explain
+   }));
+
+   msg.textContent =
+    "登録完了：追加118問の解説を更新しました。";
+
+  } catch (err) {
+   msg.textContent =
+    "解説を登録できませんでした：" + err.message;
+  }
  });
 }
 </script>
