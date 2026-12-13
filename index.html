@@ -65,6 +65,45 @@ summary{cursor:pointer;font-weight:bold}
 .saved{border:1px solid var(--line);border-radius:8px;padding:10px;margin:10px 0}
 .saved p{margin:4px 0 8px}
 .saved-title{font-weight:bold}
+
+/* 練習モード別の色 */
+.mode-exam{--main:#7030A0}
+.mode-review{--main:#7030A0}
+.mode-confirm{--main:#238636}
+.mode-scene{--main:#C00000}
+.mode-extra{--main:#1F3864}
+
+/* ホーム画面のモード別ボタン */
+#startAll{background:#7030A0;border-color:#7030A0;color:#fff}
+#startReview{border:2px solid #7030A0}
+#startConfirm{background:#238636;border-color:#238636;color:#fff}
+#startScene{background:#C00000;border-color:#C00000;color:#fff}
+#startExtra{background:#1F3864;border-color:#1F3864;color:#fff}
+
+/* 保存済み練習の色分け */
+.saved[data-mode="exam"],
+.saved[data-mode="review"]{border-left:6px solid #7030A0}
+.saved[data-mode="confirm"]{border-left:6px solid #238636}
+.saved[data-mode="scene"]{border-left:6px solid #C00000}
+.saved[data-mode="extra"]{border-left:6px solid #1F3864}
+.saved[data-mode="exam"] .resume,
+.saved[data-mode="review"] .resume{background:#7030A0;border-color:#7030A0}
+.saved[data-mode="confirm"] .resume{background:#238636;border-color:#238636}
+.saved[data-mode="scene"] .resume{background:#C00000;border-color:#C00000}
+.saved[data-mode="extra"] .resume{background:#1F3864;border-color:#1F3864}
+
+/* 問題画面のモード表示 */
+.mode-label{background:var(--main);color:#fff;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:17px;font-weight:bold;text-align:center}
+
+/* 問題番号を見やすくする */
+.bar span:first-child{font-size:24px}
+.bar span:last-child{font-size:17px}
+
+/* ホームの見出しも色分け */
+.heading-exam{border-left:6px solid #7030A0;padding-left:9px}
+.heading-confirm{border-left:6px solid #238636;padding-left:9px}
+.heading-scene{border-left:6px solid #C00000;padding-left:9px}
+.heading-extra{border-left:6px solid #1F3864;padding-left:9px}
 </style>
 </head>
 <body>
@@ -74,7 +113,6 @@ summary{cursor:pointer;font-weight:bold}
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,doc,getDoc,getDocs,setDoc,deleteDoc,addDoc,collection,query,orderBy,writeBatch,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
 // ======== 設定（入力済み） ========
 const firebaseConfig={
  apiKey:"AIzaSyCHCzT6K8DFlEHgm4geDDzY_mqpN5vCN58",
@@ -86,21 +124,18 @@ const firebaseConfig={
 };
 const ADMIN_EMAIL="tonosaman1977@gmail.com";
 // ==================================
-
 const app=initializeApp(firebaseConfig);
 const auth=getAuth(app);
 const db=getFirestore(app);
 const $app=document.getElementById("app");
 const $user=document.getElementById("user");
 const KANA=["ア","イ","ウ","エ"];
-
 let me=null;
 let isAdmin=false;
 let QS=[];
 let EXTRA=[];
 let RESULTS=[];
 let exam=null;
-
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({
  "&":"&amp;",
  "<":"&lt;",
@@ -108,22 +143,36 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({
  '"':"&quot;",
  "'":"&#39;"
 }[c]));
-
 const on=(id,fn)=>{
  const el=document.getElementById(id);
  if(el)el.addEventListener("click",fn);
 };
-
 const pillars=()=>{
  const p=[];
  QS.forEach(q=>{
-  if(!p.includes(q.pillar))p.push(q.pillar);
+ if(!p.includes(q.pillar))p.push(q.pillar);
  });
  return p;
 };
-
 const qByNo=no=>QS.find(q=>q.no===no);
 const extraByType=type=>EXTRA.filter(q=>q.type===type);
+
+// ---------- モード別の色 ----------
+function setModeColor(mode){
+ document.body.classList.remove(
+ "mode-exam",
+ "mode-review",
+ "mode-confirm",
+ "mode-scene",
+ "mode-extra"
+ );
+ if(mode&&PROGRESS_MODES.includes(mode)){
+ document.body.classList.add("mode-"+mode);
+ }
+}
+function modeLabel(mode){
+ return MODE_NAMES[mode]||"練習";
+}
 
 // ---------- モード別の途中保存 ----------
 const PROGRESS_MODES=[
@@ -133,7 +182,6 @@ const PROGRESS_MODES=[
  "scene",
  "extra"
 ];
-
 const MODE_NAMES={
  exam:"予想模試",
  review:"前回の×と自信なし",
@@ -141,145 +189,119 @@ const MODE_NAMES={
  scene:"場面問題",
  extra:"テキスト全問"
 };
-
 function progressKey(mode){
  if(!me||!PROGRESS_MODES.includes(mode))return "";
  return "gpg-progress-"+me.uid+"-"+mode;
 }
-
 function saveProgress(){
  if(!exam||!me)return false;
-
  try{
-  const key=progressKey(exam.mode);
-  if(!key)return false;
-
-  localStorage.setItem(key,JSON.stringify({
-   version:1,
-   list:exam.list,
-   full:exam.full,
-   mode:exam.mode,
-   idx:exam.idx,
-   ans:exam.ans,
-   unsure:[...exam.unsure],
-   prevWrong:[...exam.prevWrong],
-   checked:[...exam.checked]
-  }));
-
-  return true;
+ const key=progressKey(exam.mode);
+ if(!key)return false;
+ localStorage.setItem(key,JSON.stringify({
+ version:1,
+ list:exam.list,
+ full:exam.full,
+ mode:exam.mode,
+ idx:exam.idx,
+ ans:exam.ans,
+ unsure:[...exam.unsure],
+ prevWrong:[...exam.prevWrong],
+ checked:[...exam.checked]
+ }));
+ return true;
  }catch(e){
-  console.error("途中保存に失敗しました",e);
-  return false;
+ console.error("途中保存に失敗しました",e);
+ return false;
  }
 }
-
 function readProgress(mode){
  if(!me||!PROGRESS_MODES.includes(mode))return null;
-
  try{
-  const raw=localStorage.getItem(progressKey(mode));
-  if(!raw)return null;
-
-  const data=JSON.parse(raw);
-
-  if(
-   data.version!==1 ||
-   data.mode!==mode ||
-   !Array.isArray(data.list) ||
-   !data.list.length ||
-   !Array.isArray(data.unsure) ||
-   !Array.isArray(data.prevWrong) ||
-   !Array.isArray(data.checked) ||
-   !data.ans ||
-   typeof data.ans!=="object" ||
-   !Number.isInteger(data.idx) ||
-   data.idx<0 ||
-   data.idx>=data.list.length
-  )return null;
-
-  return data;
+ const raw=localStorage.getItem(progressKey(mode));
+ if(!raw)return null;
+ const data=JSON.parse(raw);
+ if(
+ data.version!==1 ||
+ data.mode!==mode ||
+ !Array.isArray(data.list) ||
+ !data.list.length ||
+ !Array.isArray(data.unsure) ||
+ !Array.isArray(data.prevWrong) ||
+ !Array.isArray(data.checked) ||
+ !data.ans ||
+ typeof data.ans!=="object" ||
+ !Number.isInteger(data.idx) ||
+ data.idx<0 ||
+ data.idx>=data.list.length
+ )return null;
+ return data;
  }catch(e){
-  return null;
+ return null;
  }
 }
-
 function clearProgress(mode){
  if(!me||!PROGRESS_MODES.includes(mode))return;
-
  try{
-  localStorage.removeItem(progressKey(mode));
+ localStorage.removeItem(progressKey(mode));
  }catch(e){
-  console.error("途中保存の削除に失敗しました",e);
+ console.error("途中保存の削除に失敗しました",e);
  }
 }
-
 function migrateOldProgress(){
  if(!me)return;
-
  try{
-  const oldKey="gpg-progress-"+me.uid;
-  const raw=localStorage.getItem(oldKey);
-  if(!raw)return;
-
-  const data=JSON.parse(raw);
-
-  if(
-   !data ||
-   !PROGRESS_MODES.includes(data.mode) ||
-   !Array.isArray(data.list) ||
-   !data.list.length
-  )return;
-
-  const newKey=progressKey(data.mode);
-
-  if(!localStorage.getItem(newKey)){
-   localStorage.setItem(newKey,raw);
-  }
-
-  localStorage.removeItem(oldKey);
+ const oldKey="gpg-progress-"+me.uid;
+ const raw=localStorage.getItem(oldKey);
+ if(!raw)return;
+ const data=JSON.parse(raw);
+ if(
+ !data ||
+ !PROGRESS_MODES.includes(data.mode) ||
+ !Array.isArray(data.list) ||
+ !data.list.length
+ )return;
+ const newKey=progressKey(data.mode);
+ if(!localStorage.getItem(newKey)){
+ localStorage.setItem(newKey,raw);
+ }
+ localStorage.removeItem(oldKey);
  }catch(e){
-  console.error("以前の途中保存の引き継ぎに失敗しました",e);
+ console.error("以前の途中保存の引き継ぎに失敗しました",e);
  }
 }
-
 function resumeExam(mode){
  const data=readProgress(mode);
-
  if(!data){
-  alert("途中保存したデータが見つかりません。");
-  return showHome();
+ alert("途中保存したデータが見つかりません。");
+ return showHome();
  }
-
  exam={
-  list:data.list,
-  full:data.full,
-  mode:data.mode,
-  idx:data.idx,
-  ans:data.ans,
-  unsure:new Set(data.unsure),
-  prevWrong:new Set(data.prevWrong),
-  checked:new Set(data.checked)
+ list:data.list,
+ full:data.full,
+ mode:data.mode,
+ idx:data.idx,
+ ans:data.ans,
+ unsure:new Set(data.unsure),
+ prevWrong:new Set(data.prevWrong),
+ checked:new Set(data.checked)
  };
-
+ setModeColor(mode);
  showQ();
 }
-
 function savedPanel(mode){
  const data=readProgress(mode);
  const name=MODE_NAMES[mode];
-
  if(!data){
-  return `
- <div class="saved">
+ return `
+ <div class="saved" data-mode="${mode}">
  <p class="saved-title">${esc(name)}の途中保存</p>
  <p class="note">保存された回答はありません。</p>
  </div>`;
  }
-
  const answered=data.list.filter(q=>data.ans[q.no]).length;
-
  return `
- <div class="saved">
+ <div class="saved" data-mode="${mode}">
  <p class="saved-title">${esc(name)}の途中保存あり</p>
  <p>${data.idx+1} / ${data.list.length}問目　回答済み ${answered}問</p>
  <button type="button" class="primary resume" data-mode="${mode}">
@@ -290,24 +312,21 @@ function savedPanel(mode){
  </button>
  </div>`;
 }
-
 function bindSavedButtons(){
  $app.querySelectorAll(".resume").forEach(b=>{
-  b.addEventListener("click",()=>{
-   resumeExam(b.dataset.mode);
-  });
+ b.addEventListener("click",()=>{
+ resumeExam(b.dataset.mode);
  });
-
+ });
  $app.querySelectorAll(".discard").forEach(b=>{
-  b.addEventListener("click",()=>{
-   const mode=b.dataset.mode;
-   const name=MODE_NAMES[mode];
-
-   if(confirm(name+"の途中保存を削除しますか？")){
-    clearProgress(mode);
-    showHome();
-   }
-  });
+ b.addEventListener("click",()=>{
+ const mode=b.dataset.mode;
+ const name=MODE_NAMES[mode];
+ if(confirm(name+"の途中保存を削除しますか？")){
+ clearProgress(mode);
+ showHome();
+ }
+ });
  });
 }
 
@@ -315,44 +334,36 @@ function bindSavedButtons(){
 onAuthStateChanged(auth,async user=>{
  me=user;
  exam=null;
-
+ setModeColor(null);
  if(!user){
-  $user.innerHTML="";
-  return showLogin();
+ $user.innerHTML="";
+ return showLogin();
  }
-
  $user.innerHTML=`<span>${esc(user.email)}</span> <button id="logout" class="small">ログアウト</button>`;
  on("logout",()=>signOut(auth));
-
  const email=(user.email||"").toLowerCase();
  isAdmin=email===ADMIN_EMAIL.toLowerCase();
-
  let ok=isAdmin;
-
  if(!ok){
-  try{
-   ok=(await getDoc(doc(db,"allowed",email))).exists();
-  }catch(e){
-   ok=false;
-  }
- }
-
- if(!ok)return showDenied(email);
-
- $app.innerHTML="<p>読み込み中…</p>";
-
  try{
-  await loadAll();
+ ok=(await getDoc(doc(db,"allowed",email))).exists();
  }catch(e){
-  $app.innerHTML=`<p class="warn">読み込みに失敗しました：${esc(e.message)}</p>`;
-  return;
+ ok=false;
  }
-
+ }
+ if(!ok)return showDenied(email);
+ $app.innerHTML="<p>読み込み中…</p>";
+ try{
+ await loadAll();
+ }catch(e){
+ $app.innerHTML=`<p class="warn">読み込みに失敗しました：${esc(e.message)}</p>`;
+ return;
+ }
  migrateOldProgress();
  showHome();
 });
-
 function showLogin(){
+ setModeColor(null);
  $app.innerHTML=`
  <section class="card">
  <h2>ログイン</h2>
@@ -360,18 +371,17 @@ function showLogin(){
  <button id="login" class="primary">Googleでログイン</button>
  <p id="loginMsg" class="warn"></p>
  </section>`;
-
  on("login",async()=>{
-  try{
-   await signInWithPopup(auth,new GoogleAuthProvider());
-  }catch(e){
-   document.getElementById("loginMsg").textContent=
-    "ログインできませんでした："+e.message;
-  }
+ try{
+ await signInWithPopup(auth,new GoogleAuthProvider());
+ }catch(e){
+ document.getElementById("loginMsg").textContent=
+ "ログインできませんでした："+e.message;
+ }
  });
 }
-
 function showDenied(email){
+ setModeColor(null);
  $app.innerHTML=`
  <section class="card">
  <h2>利用できません</h2>
@@ -382,127 +392,98 @@ function showDenied(email){
 // ---------- データ読み込み ----------
 async function loadAll(){
  const qs=await getDocs(collection(db,"questions"));
-
  QS=qs.docs
-  .map(d=>d.data())
-  .sort((a,b)=>a.no-b.no);
-
+ .map(d=>d.data())
+ .sort((a,b)=>a.no-b.no);
  const rs=await getDocs(query(
-  collection(db,"users",me.uid,"results"),
-  orderBy("at","asc")
+ collection(db,"users",me.uid,"results"),
+ orderBy("at","asc")
  ));
-
  RESULTS=rs.docs.map(d=>({
-  id:d.id,
-  ...d.data()
+ id:d.id,
+ ...d.data()
  }));
-
  const extra=await getDocs(collection(db,"practiceQuestions"));
-
  EXTRA=extra.docs
-  .map(d=>d.data())
-  .sort((a,b)=>a.no-b.no);
+ .map(d=>d.data())
+ .sort((a,b)=>a.no-b.no);
 }
 
 // ---------- ホーム ----------
 function showHome(){
+ setModeColor(null);
  const last=RESULTS[RESULTS.length-1];
-
  const reviewNos=last
-  ?[...new Set([
-   ...(last.wrong||[]),
-   ...(last.unsure||[])
-  ])].sort((a,b)=>a-b)
-  :[];
-
+ ?[...new Set([
+ ...(last.wrong||[]),
+ ...(last.unsure||[])
+ ])].sort((a,b)=>a-b)
+ :[];
  const reviewList=reviewNos.map(qByNo).filter(Boolean);
  const confirmList=extraByType("confirm");
  const sceneList=extraByType("scene");
-
  $app.innerHTML=`
  <section class="card">
- <h2>予想模試（全${QS.length}問）</h2>
-
+ <h2 class="heading-exam">予想模試（全${QS.length}問）</h2>
  ${savedPanel("exam")}
-
  ${QS.length?"":`
  <p class="warn">
  問題がまだ登録されていません。
  ${isAdmin?"管理画面から登録してください。":"管理者に連絡してください。"}
  </p>`}
-
  <button id="startAll" class="primary"
  ${QS.length?"":"disabled"}>
  全問に挑戦する
  </button>
-
- <h2 style="margin-top:16px">前回の×と自信なし</h2>
-
+ <h2 class="heading-exam" style="margin-top:16px">前回の×と自信なし</h2>
  ${savedPanel("review")}
-
  <button id="startReview"
  ${reviewList.length?"":"disabled"}>
  前回の×と自信なしだけ（${reviewList.length}問）
  </button>
-
  <p class="note">
  履歴に残るのは「全問に挑戦する」の結果だけです。
  </p>
  </section>
-
  <section class="card">
  <h2>テキスト練習</h2>
-
- <h2>確認テスト（${confirmList.length}問）</h2>
-
+ <h2 class="heading-confirm">確認テスト（${confirmList.length}問）</h2>
  ${savedPanel("confirm")}
-
  <button id="startConfirm" class="primary"
  ${confirmList.length?"":"disabled"}>
  確認テストを新しく始める
  </button>
-
- <h2 style="margin-top:16px">
+ <h2 class="heading-scene" style="margin-top:16px">
  場面問題（${sceneList.length}問）
  </h2>
-
  ${savedPanel("scene")}
-
  <button id="startScene" class="primary"
  ${sceneList.length?"":"disabled"}>
  場面問題を新しく始める
  </button>
-
- <h2 style="margin-top:16px">
+ <h2 class="heading-extra" style="margin-top:16px">
  テキスト全問（${EXTRA.length}問）
  </h2>
-
  ${savedPanel("extra")}
-
  <button id="startExtra"
  ${EXTRA.length?"":"disabled"}>
  テキスト全問を新しく始める
  </button>
-
  <p class="note">
  毎回ランダム出題します。
  テキスト練習の結果は模試の履歴に影響しません。
  </p>
  </section>
-
  <section class="card">
  <h2>成績</h2>
-
  ${last
-  ?`<p>前回：${esc(last.date)}　${last.total}点（<span class="${last.pass?"ok":"ng"}">${last.pass?"合格":"不合格"}</span>）</p>`
-  :"<p>まだ記録がありません。</p>"}
-
+ ?`<p>前回：${esc(last.date)}　${last.total}点（<span class="${last.pass?"ok":"ng"}">${last.pass?"合格":"不合格"}</span>）</p>`
+ :"<p>まだ記録がありません。</p>"}
  <button id="goHist"
  ${RESULTS.length?"":"disabled"}>
  履歴とグラフを見る
  </button>
  </section>
-
  ${isAdmin?`
  <section class="card">
  <h2>管理</h2>
@@ -511,9 +492,7 @@ function showHome(){
  </button>
  </section>`:""}
  `;
-
  bindSavedButtons();
-
  on("startAll",()=>startExam(QS.slice(),true,"exam"));
  on("startReview",()=>startExam(reviewList,false,"review"));
  on("startConfirm",()=>startExam(confirmList,false,"confirm"));
@@ -526,61 +505,52 @@ function showHome(){
 // ---------- 選択肢のランダム化 ----------
 function shuffleChoices(q){
  const options=q.choices.map((text,index)=>({
-  text,
-  correct:KANA[index]===q.answer
+ text,
+ correct:KANA[index]===q.answer
  }));
-
  for(let i=options.length-1;i>0;i--){
-  const j=Math.floor(Math.random()*(i+1));
-  [options[i],options[j]]=[options[j],options[i]];
+ const j=Math.floor(Math.random()*(i+1));
+ [options[i],options[j]]=[options[j],options[i]];
  }
-
  const correctIndex=options.findIndex(option=>option.correct);
-
  return{
-  ...q,
-  choices:options.map(option=>option.text),
-  answer:KANA[correctIndex]
+ ...q,
+ choices:options.map(option=>option.text),
+ answer:KANA[correctIndex]
  };
 }
 
 // ---------- 出題 ----------
 function startExam(list,full,mode="exam"){
  if(!list.length)return showHome();
-
  if(readProgress(mode)){
-  const name=MODE_NAMES[mode];
-
-  if(!confirm(
-   name+"の途中保存があります。\n"+
-   "新しく始めると、この練習の途中保存だけが上書きされます。\n"+
-   "開始しますか？"
-  )){
-   return;
-  }
+ const name=MODE_NAMES[mode];
+ if(!confirm(
+ name+"の途中保存があります。\n"+
+ "新しく始めると、この練習の途中保存だけが上書きされます。\n"+
+ "開始しますか？"
+ )){
+ return;
  }
-
+ }
  const last=RESULTS[RESULTS.length-1];
  const shuffled=list.slice();
-
  for(let i=shuffled.length-1;i>0;i--){
-  const j=Math.floor(Math.random()*(i+1));
-  [shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];
+ const j=Math.floor(Math.random()*(i+1));
+ [shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];
  }
-
  const randomizedList=shuffled.map(q=>shuffleChoices(q));
-
  exam={
-  list:randomizedList,
-  full,
-  mode,
-  idx:0,
-  ans:{},
-  unsure:new Set(),
-  prevWrong:new Set(last?last.wrong||[]:[]),
-  checked:new Set()
+ list:randomizedList,
+ full,
+ mode,
+ idx:0,
+ ans:{},
+ unsure:new Set(),
+ prevWrong:new Set(last?last.wrong||[]:[]),
+ checked:new Set()
  };
-
+ setModeColor(mode);
  saveProgress();
  showQ();
 }
@@ -590,23 +560,17 @@ function showQ(){
  const q=exam.list[exam.idx];
  const n=exam.list.length;
  const answered=exam.list.filter(x=>exam.ans[x.no]).length;
-
  const isExtra=["confirm","scene","extra"].includes(exam.mode);
  const instant=["confirm","scene"].includes(exam.mode);
  const checked=instant&&exam.checked.has(q.no);
-
  const label=isExtra
-  ?q.type==="confirm"?"確認テスト":"場面問題"
-  :"Q"+q.no;
-
+ ?q.type==="confirm"?"確認テスト":"場面問題"
+ :"Q"+q.no;
  const choiceKana=q.choices.map((_,i)=>KANA[i]);
-
  const correctIndex=KANA.indexOf(q.answer);
-
  const correctText=correctIndex>=0
-  ?`${q.answer}：${esc(q.choices[correctIndex])}`
-  :"";
-
+ ?`${q.answer}：${esc(q.choices[correctIndex])}`
+ :"";
  const feedback=checked?`
  <div class="feedback" aria-live="polite">
  <p class="${exam.ans[q.no]===q.answer?"ok":"ng"}">
@@ -618,42 +582,35 @@ function showQ(){
  復習先：${esc(q.chapter)}　${esc(q.page)}
  </p>
  </div>`:"";
-
  const finishButton=instant
-  ?(answered===n
-   ?'<button id="finish" class="primary">結果を見る</button>'
-   :"")
-  :'<button id="finish" class="primary">答え合わせ</button>';
-
+ ?(answered===n
+ ?'<button id="finish" class="primary">結果を見る</button>'
+ :"")
+ :'<button id="finish" class="primary">答え合わせ</button>';
  const pillarTitle=isExtra
-  ?"現在の章"
-  :"現在の柱";
-
+ ?"現在の章"
+ :"現在の柱";
  const previousWrongCount=exam.list.filter(x=>
-  exam.prevWrong.has(x.no)
+ exam.prevWrong.has(x.no)
  ).length;
-
  $app.innerHTML=`
+ <div class="mode-label">${esc(modeLabel(exam.mode))}</div>
  <div class="bar">
  <span>${exam.idx+1} / ${n}問目</span>
  <span>回答済み ${answered} / ${n}</span>
  </div>
-
  <div class="pillarbox">
  <small>${pillarTitle}</small>
  ${esc(q.pillar)}
  </div>
-
  <section class="card">
  <h2>
  ${esc(label)}
  ${!isExtra&&exam.prevWrong.has(q.no)
-  ?'<span class="badge">前回×</span>'
-  :""}
+ ?'<span class="badge">前回×</span>'
+ :""}
  </h2>
-
  <p class="qtext">${esc(q.text)}</p>
-
  <div>
  ${q.choices.map((c,i)=>`
  <button type="button"
@@ -664,29 +621,23 @@ function showQ(){
  </button>
  `).join("")}
  </div>
-
  ${feedback}
-
  <label class="chk">
  <input type="checkbox" id="unsure"
  ${exam.unsure.has(q.no)?"checked":""}>
  自信なし
  </label>
  </section>
-
  <div class="nav">
  <button id="prev" ${exam.idx?"":"disabled"}>
  ← 前へ
  </button>
-
  <button id="next" ${exam.idx<n-1?"":"disabled"}>
  次へ →
  </button>
  </div>
-
  <details class="card">
  <summary>問題番号から選ぶ</summary>
-
  <div class="legend">
  ${!isExtra?`
  <span><i class="red"></i>前回間違えた問題（${previousWrongCount}問）</span>
@@ -694,14 +645,12 @@ function showQ(){
  <span><i class="yellow"></i>今回回答済み</span>
  <span><i class="blue"></i>現在の問題</span>
  </div>
-
  <div class="grid">
  ${exam.list.map((x,i)=>{
-  const prevWrong=!isExtra&&exam.prevWrong.has(x.no);
-  const done=!!exam.ans[x.no];
-  const current=i===exam.idx;
-
-  return `
+ const prevWrong=!isExtra&&exam.prevWrong.has(x.no);
+ const done=!!exam.ans[x.no];
+ const current=i===exam.idx;
+ return `
  <button type="button"
  class="cell ${done?"done":""} ${prevWrong?"prevwrong":""} ${current?"cur":""}"
  data-i="${i}"
@@ -711,168 +660,134 @@ function showQ(){
  }).join("")}
  </div>
  </details>
-
  ${finishButton}
-
  <button id="quit">
  やめてホームへ（途中保存します）
  </button>
  `;
-
  $app.querySelectorAll(".choice").forEach(b=>
-  b.addEventListener("click",()=>{
-   if(checked)return;
-
-   exam.ans[q.no]=b.dataset.k;
-
-   if(instant){
-    exam.checked.add(q.no);
-   }
-
-   saveProgress();
-   showQ();
-  })
+ b.addEventListener("click",()=>{
+ if(checked)return;
+ exam.ans[q.no]=b.dataset.k;
+ if(instant){
+ exam.checked.add(q.no);
+ }
+ saveProgress();
+ showQ();
+ })
  );
-
  $app.querySelectorAll(".cell").forEach(b=>
-  b.addEventListener("click",()=>{
-   exam.idx=Number(b.dataset.i);
-   saveProgress();
-   showQ();
-  })
+ b.addEventListener("click",()=>{
+ exam.idx=Number(b.dataset.i);
+ saveProgress();
+ showQ();
+ })
  );
-
  document.getElementById("unsure").addEventListener("change",e=>{
-  e.target.checked
-   ?exam.unsure.add(q.no)
-   :exam.unsure.delete(q.no);
-
-  saveProgress();
+ e.target.checked
+ ?exam.unsure.add(q.no)
+ :exam.unsure.delete(q.no);
+ saveProgress();
  });
-
  on("prev",()=>{
-  exam.idx--;
-  saveProgress();
-  showQ();
+ exam.idx--;
+ saveProgress();
+ showQ();
  });
-
  on("next",()=>{
-  exam.idx++;
-  saveProgress();
-  showQ();
+ exam.idx++;
+ saveProgress();
+ showQ();
  });
-
  on("quit",()=>{
-  if(!saveProgress()){
-   alert("途中保存に失敗しました。ブラウザの保存設定を確認してください。");
-   return;
-  }
-  exam=null;
-  showHome();
+ if(!saveProgress()){
+ alert("途中保存に失敗しました。ブラウザの保存設定を確認してください。");
+ return;
+ }
+ exam=null;
+ showHome();
  });
-
  on("finish",()=>{
-  const left=n-exam.list.filter(x=>exam.ans[x.no]).length;
-
-  if(left&&!confirm(
-   `未回答が${left}問あります。答え合わせをしますか？（未回答は×になります）`
-  ))return;
-
-  grade();
+ const left=n-exam.list.filter(x=>exam.ans[x.no]).length;
+ if(left&&!confirm(
+ `未回答が${left}問あります。答え合わせをしますか？（未回答は×になります）`
+ ))return;
+ grade();
  });
-
  window.scrollTo(0,0);
 }
 
 // ---------- 答え合わせ・採点 ----------
 async function grade(){
  const isExtra=["confirm","scene","extra"].includes(exam.mode);
-
  const P=pillars().filter(p=>
-  exam.list.some(q=>q.pillar===p)
+ exam.list.some(q=>q.pillar===p)
  );
-
  const scores=P.map(p=>{
-  const qs=exam.list.filter(q=>q.pillar===p);
-  const c=qs.filter(q=>exam.ans[q.no]===q.answer).length;
-
-  return{
-   pillar:p,
-   n:qs.length,
-   score:c*2,
-   max:qs.length*2,
-   line:qs.length
-  };
+ const qs=exam.list.filter(q=>q.pillar===p);
+ const c=qs.filter(q=>exam.ans[q.no]===q.answer).length;
+ return{
+ pillar:p,
+ n:qs.length,
+ score:c*2,
+ max:qs.length*2,
+ line:qs.length
+ };
  });
-
  const wrong=exam.list
-  .filter(q=>exam.ans[q.no]!==q.answer)
-  .map(q=>q.no);
-
+ .filter(q=>exam.ans[q.no]!==q.answer)
+ .map(q=>q.no);
  const unsure=[...exam.unsure].sort((a,b)=>a-b);
  const total=scores.reduce((s,x)=>s+x.score,0);
  const max=exam.list.length*2;
  const passLine=Math.ceil(max*0.7);
-
  const pass=total>=passLine&&
-  scores.every(s=>s.score>=s.line);
-
+ scores.every(s=>s.score>=s.line);
  let saveMsg="";
-
  if(exam.full){
-  const rec={
-   date:new Date().toLocaleDateString("ja-JP"),
-   total,
-   pass,
-   scores,
-   wrong,
-   unsure,
-   answers:exam.ans
-  };
-
-  try{
-   await addDoc(
-    collection(db,"users",me.uid,"results"),
-    {
-     ...rec,
-     at:serverTimestamp()
-    }
-   );
-
-   RESULTS.push(rec);
-   saveMsg='<p class="note">履歴に保存しました。</p>';
-  }catch(e){
-   saveMsg=`<p class="warn">履歴の保存に失敗しました：${esc(e.message)}</p>`;
-  }
+ const rec={
+ date:new Date().toLocaleDateString("ja-JP"),
+ total,
+ pass,
+ scores,
+ wrong,
+ unsure,
+ answers:exam.ans
+ };
+ try{
+ await addDoc(
+ collection(db,"users",me.uid,"results"),
+ {
+ ...rec,
+ at:serverTimestamp()
  }
-
+ );
+ RESULTS.push(rec);
+ saveMsg='<p class="note">履歴に保存しました。</p>';
+ }catch(e){
+ saveMsg=`<p class="warn">履歴の保存に失敗しました：${esc(e.message)}</p>`;
+ }
+ }
  clearProgress(exam.mode);
-
  const item=(no,showMine)=>{
-  const q=exam.list.find(x=>x.no===no);
-  if(!q)return "";
-
-  const mine=exam.ans[no];
-  const mineIndex=KANA.indexOf(mine);
-  const answerIndex=KANA.indexOf(q.answer);
-
-  const mineText=mine
-   ?`${mine}：${esc(q.choices[mineIndex])}`
-   :"（未回答）";
-
-  const answerText=answerIndex>=0
-   ?`${q.answer}：${esc(q.choices[answerIndex])}`
-   :"";
-
-  return`
+ const q=exam.list.find(x=>x.no===no);
+ if(!q)return "";
+ const mine=exam.ans[no];
+ const mineIndex=KANA.indexOf(mine);
+ const answerIndex=KANA.indexOf(q.answer);
+ const mineText=mine
+ ?`${mine}：${esc(q.choices[mineIndex])}`
+ :"（未回答）";
+ const answerText=answerIndex>=0
+ ?`${q.answer}：${esc(q.choices[answerIndex])}`
+ :"";
+ return`
  <div class="item">
  <p class="pillar">${esc(q.pillar)}</p>
  <b>${isExtra?"":"Q"+no+"　"}${esc(q.text)}</b>
-
  ${showMine
-  ?`<p class="ng">あなたの答え　${mineText}</p>`
-  :""}
-
+ ?`<p class="ng">あなたの答え　${mineText}</p>`
+ :""}
  <p class="ok">正解　${answerText}</p>
  <p>${esc(q.explain)}</p>
  <p class="note">
@@ -880,51 +795,42 @@ async function grade(){
  </p>
  </div>`;
  };
-
  const unsureOk=unsure.filter(no=>!wrong.includes(no));
-
  if(isExtra){
-  const correct=exam.list.length-wrong.length;
-
-  $app.innerHTML=`
+ const correct=exam.list.length-wrong.length;
+ $app.innerHTML=`
  <section class="card">
  <h2>テキスト練習の結果</h2>
  <p class="big">${correct} / ${exam.list.length}問正解</p>
  <p class="note">模試の成績履歴には保存しません。</p>
  </section>
-
  <section class="card">
  <h2>間違えた問題（${wrong.length}問）</h2>
  ${wrong.length
-  ?wrong.map(no=>item(no,true)).join("")
-  :"<p>全問正解です。</p>"}
+ ?wrong.map(no=>item(no,true)).join("")
+ :"<p>全問正解です。</p>"}
  </section>
-
  <section class="card">
  <h2>自信なし（正解していた問題：${unsureOk.length}問）</h2>
  ${unsureOk.length
-  ?unsureOk.map(no=>item(no,false)).join("")
-  :"<p>ありません。</p>"}
+ ?unsureOk.map(no=>item(no,false)).join("")
+ :"<p>ありません。</p>"}
  </section>
-
  <button id="home" class="primary">ホームへ</button>
  `;
  }else{
-  $app.innerHTML=`
+ $app.innerHTML=`
  <section class="card">
  <h2>結果${exam.full?"":"（復習モード・記録なし）"}</h2>
-
  <p class="big">
  ${total} / ${max}点
  ${exam.full
-  ?`<span class="${pass?"ok":"ng"}">${pass?"合格":"不合格"}</span>`
-  :""}
+ ?`<span class="${pass?"ok":"ng"}">${pass?"合格":"不合格"}</span>`
+ :""}
  </p>
-
  ${exam.full
-  ?`<p class="note">合格：合計${passLine}点以上、かつ3つの柱すべてが合格ライン以上</p>`
-  :""}
-
+ ?`<p class="note">合格：合計${passLine}点以上、かつ3つの柱すべてが合格ライン以上</p>`
+ :""}
  <div class="scroll">
  <table>
  <tr>
@@ -933,7 +839,6 @@ async function grade(){
  <th>合格ライン</th>
  <th>判定</th>
  </tr>
-
  ${scores.map(s=>`
  <tr>
  <td style="text-align:left">${esc(s.pillar)}</td>
@@ -946,28 +851,23 @@ async function grade(){
  `).join("")}
  </table>
  </div>
-
  ${saveMsg}
  </section>
-
  <section class="card">
  <h2>間違えた問題（${wrong.length}問）</h2>
  ${wrong.length
-  ?wrong.map(no=>item(no,true)).join("")
-  :"<p>全問正解です。</p>"}
+ ?wrong.map(no=>item(no,true)).join("")
+ :"<p>全問正解です。</p>"}
  </section>
-
  <section class="card">
  <h2>自信なし（正解していた問題：${unsureOk.length}問）</h2>
  ${unsureOk.length
-  ?unsureOk.map(no=>item(no,false)).join("")
-  :"<p>ありません。</p>"}
+ ?unsureOk.map(no=>item(no,false)).join("")
+ :"<p>ありません。</p>"}
  </section>
-
  <button id="home" class="primary">ホームへ</button>
  `;
  }
-
  on("home",showHome);
  window.scrollTo(0,0);
 }
@@ -976,60 +876,45 @@ async function grade(){
 function lineChart(labels,series,maxY,refY,fmt){
  const W=600,H=260,L=44,R=12,T=14,B=54;
  const n=labels.length;
-
  const x=i=>L+(
-  n===1
-   ?(W-L-R)/2
-   :i*(W-L-R)/(n-1)
+ n===1
+ ?(W-L-R)/2
+ :i*(W-L-R)/(n-1)
  );
-
  const y=v=>T+(H-T-B)*(1-v/maxY);
-
  let s=`<svg viewBox="0 0 ${W} ${H}" role="img">`;
-
  for(let k=0;k<=4;k++){
-  const v=maxY*k/4;
-
-  s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#8884" />`;
-  s+=`<text x="${L-6}" y="${y(v)+4}" font-size="11" text-anchor="end" fill="currentColor">${fmt(v)}</text>`;
+ const v=maxY*k/4;
+ s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#8884" />`;
+ s+=`<text x="${L-6}" y="${y(v)+4}" font-size="11" text-anchor="end" fill="currentColor">${fmt(v)}</text>`;
  }
-
  s+=`<line x1="${L}" x2="${W-R}" y1="${y(refY)}" y2="${y(refY)}" stroke="#C00000" stroke-dasharray="6 4" stroke-width="2"/>`;
-
  labels.forEach((t,i)=>{
-  s+=`<text x="${x(i)}" y="${H-B+16}" font-size="11" text-anchor="middle" fill="currentColor">${esc(t)}</text>`;
+ s+=`<text x="${x(i)}" y="${H-B+16}" font-size="11" text-anchor="middle" fill="currentColor">${esc(t)}</text>`;
  });
-
  series.forEach(se=>{
-  s+=`<polyline fill="none" stroke="${se.color}" stroke-width="3" points="${se.values.map((v,i)=>`${x(i)},${y(v)}`).join(" ")}"/>`;
-
-  se.values.forEach((v,i)=>{
-   s+=`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${se.color}"/>`;
-  });
+ s+=`<polyline fill="none" stroke="${se.color}" stroke-width="3" points="${se.values.map((v,i)=>`${x(i)},${y(v)}`).join(" ")}"/>`;
+ se.values.forEach((v,i)=>{
+ s+=`<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${se.color}"/>`;
  });
-
+ });
  let lx=L;
-
  [...series,{name:"合格ライン",color:"#C00000"}].forEach(se=>{
-  s+=`<rect x="${lx}" y="${H-22}" width="12" height="12" fill="${se.color}"/>`;
-  s+=`<text x="${lx+16}" y="${H-12}" font-size="12" fill="currentColor">${esc(se.name)}</text>`;
-  lx+=30+se.name.length*12;
+ s+=`<rect x="${lx}" y="${H-22}" width="12" height="12" fill="${se.color}"/>`;
+ s+=`<text x="${lx+16}" y="${H-12}" font-size="12" fill="currentColor">${esc(se.name)}</text>`;
+ lx+=30+se.name.length*12;
  });
-
  return s+"</svg>";
 }
-
 function showHistory(){
+ setModeColor(null);
  const P=pillars();
-
  const rows=RESULTS.map((r,i)=>{
-  const prev=RESULTS[i-1];
-
-  const sc=p=>(
-   r.scores.find(s=>s.pillar===p)||{}
-  ).score??"";
-
-  return`
+ const prev=RESULTS[i-1];
+ const sc=p=>(
+ r.scores.find(s=>s.pillar===p)||{}
+ ).score??"";
+ return`
  <tr>
  <td>${i+1}</td>
  <td>${esc(r.date)}</td>
@@ -1040,74 +925,64 @@ function showHistory(){
  </td>
  <td>${r.wrong.length}</td>
  <td>${prev
-  ?(r.total-prev.total>=0?"+":"")+(r.total-prev.total)
-  :""}
+ ?(r.total-prev.total>=0?"+":"")+(r.total-prev.total)
+ :""}
  </td>
  <td style="text-align:left">
  ${r.wrong.map(n=>"Q"+n).join("、")}
  </td>
  </tr>`;
  }).reverse().join("");
-
  const cnt={};
-
  RESULTS.forEach(r=>
-  r.wrong.forEach(n=>{
-   cnt[n]=(cnt[n]||0)+1;
-  })
+ r.wrong.forEach(n=>{
+ cnt[n]=(cnt[n]||0)+1;
+ })
  );
-
  const rep=Object.keys(cnt)
-  .map(Number)
-  .filter(n=>cnt[n]>=2)
-  .sort((a,b)=>cnt[b]-cnt[a]||a-b);
-
+ .map(Number)
+ .filter(n=>cnt[n]>=2)
+ .sort((a,b)=>cnt[b]-cnt[a]||a-b);
  const last8=RESULTS.slice(-8);
  const off=RESULTS.length-last8.length;
  const labels=last8.map((r,i)=>`第${off+i+1}回`);
  const colors=["#2E75B6","#ED7D31","#70AD47"];
-
  const chart1=lineChart(
-  labels,
-  [{
-   name:"合計点",
-   color:"#1F3864",
-   values:last8.map(r=>r.total)
-  }],
-  100,
-  70,
-  v=>v
+ labels,
+ [{
+ name:"合計点",
+ color:"#1F3864",
+ values:last8.map(r=>r.total)
+ }],
+ 100,
+ 70,
+ v=>v
  );
-
  const chart2=lineChart(
-  labels,
-  P.map((p,k)=>({
-   name:p.replace(/^[①②③]/,""),
-   color:colors[k%3],
-   values:last8.map(r=>{
-    const s=r.scores.find(x=>x.pillar===p);
-    return s?s.score/s.max*100:0;
-   })
-  })),
-  100,
-  50,
-  v=>v+"%"
+ labels,
+ P.map((p,k)=>({
+ name:p.replace(/^[①②③]/,""),
+ color:colors[k%3],
+ values:last8.map(r=>{
+ const s=r.scores.find(x=>x.pillar===p);
+ return s?s.score/s.max*100:0;
+ })
+ })),
+ 100,
+ 50,
+ v=>v+"%"
  );
-
  $app.innerHTML=`
  <section class="card">
  <h2>合計点の推移（直近8回・合格ライン70点）</h2>
  ${chart1}
  </section>
-
  <section class="card">
  <h2>柱別の得点率（合格ライン50%）</h2>
  ${chart2}
  </section>
-
  <section class="card">
  <h2>繰り返し間違えた問題</h2>
-
  ${rep.length?`
  <table>
  <tr>
@@ -1115,7 +990,6 @@ function showHistory(){
  <th>回数</th>
  <th style="text-align:left">問題文</th>
  </tr>
-
  ${rep.map(n=>`
  <tr>
  <td>Q${n}</td>
@@ -1127,10 +1001,8 @@ function showHistory(){
  `).join("")}
  </table>`:"<p>ありません。</p>"}
  </section>
-
  <section class="card">
  <h2>履歴（新しい順）</h2>
-
  <div class="scroll">
  <table>
  <tr>
@@ -1143,15 +1015,12 @@ function showHistory(){
  <th>前回比</th>
  <th>間違えた問題</th>
  </tr>
-
  ${rows}
  </table>
  </div>
  </section>
-
  <button id="home" class="primary">ホームへ</button>
  `;
-
  on("home",showHome);
  window.scrollTo(0,0);
 }
@@ -1159,27 +1028,22 @@ function showHistory(){
 // ---------- 管理画面（管理者だけ） ----------
 async function showAdmin(){
  if(!isAdmin)return showHome();
-
+ setModeColor(null);
  let list=[];
-
  try{
-  list=(await getDocs(collection(db,"allowed")))
-   .docs.map(d=>d.id)
-   .sort();
+ list=(await getDocs(collection(db,"allowed")))
+ .docs.map(d=>d.id)
+ .sort();
  }catch(e){
-  alert("読み込み失敗："+e.message);
+ alert("読み込み失敗："+e.message);
  }
-
  $app.innerHTML=`
  <section class="card">
  <h2>受講生の登録（${list.length}人）</h2>
-
  <input type="email" id="newMail"
  placeholder="受講生のGoogleアカウント（メールアドレス）"
  autocomplete="off">
-
  <button id="addMail" class="primary">登録する</button>
-
  <div>
  ${list.map(m=>`
  <div class="row">
@@ -1190,412 +1054,335 @@ async function showAdmin(){
  `).join("")||'<p class="note">まだ登録がありません。</p>'}
  </div>
  </section>
-
  <section class="card">
  <h2>問題の登録</h2>
-
  <p class="note">
  「問題データ」シートのあるExcelを選ぶと、
  既存の模試問題をまとめて登録（上書き）します。
  現在の登録数：${QS.length}問
  </p>
-
  <input type="file" id="xls" accept=".xlsx">
  <p id="impMsg" aria-live="polite"></p>
  </section>
-
  <section class="card">
  <h2>テキスト問題の登録</h2>
-
  <p class="note">
  「追加・確認テスト」と「場面問題」の2シートがあるExcelを選んでください。
  既存の模試50問は変更しません。
  </p>
-
  <input type="file" id="extraXls" accept=".xlsx">
  <p id="extraMsg" aria-live="polite"></p>
-
  <p class="note">
  現在のテキスト問題：${EXTRA.length}問
  </p>
  </section>
-
  <section class="card">
  <h2>追加118問の解説登録</h2>
-
  <p class="note">
  「解説データ」シートがあるExcelを選んでください。
  追加118問の解説だけを登録します。
  問題文・選択肢・正解・既存50問・成績履歴は変更しません。
  </p>
-
  <input type="file" id="explainXls" accept=".xlsx">
  <p id="explainMsg" aria-live="polite"></p>
  </section>
-
  <button id="home">ホームへ</button>
  `;
-
  on("home",showHome);
-
  on("addMail",async()=>{
-  const m=document.getElementById("newMail")
-   .value.trim().toLowerCase();
-
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)){
-   return alert("メールアドレスを正しく入力してください。");
-  }
-
-  try{
-   await setDoc(
-    doc(db,"allowed",m),
-    {addedAt:serverTimestamp()}
-   );
-
-   showAdmin();
-  }catch(e){
-   alert("登録失敗："+e.message);
-  }
+ const m=document.getElementById("newMail")
+ .value.trim().toLowerCase();
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)){
+ return alert("メールアドレスを正しく入力してください。");
+ }
+ try{
+ await setDoc(
+ doc(db,"allowed",m),
+ {addedAt:serverTimestamp()}
+ );
+ showAdmin();
+ }catch(e){
+ alert("登録失敗："+e.message);
+ }
  });
-
  $app.querySelectorAll(".del").forEach(b=>
-  b.addEventListener("click",async()=>{
-   if(!confirm(b.dataset.m+" を削除しますか？"))return;
-
-   try{
-    await deleteDoc(doc(db,"allowed",b.dataset.m));
-    showAdmin();
-   }catch(e){
-    alert("削除失敗："+e.message);
-   }
-  })
+ b.addEventListener("click",async()=>{
+ if(!confirm(b.dataset.m+" を削除しますか？"))return;
+ try{
+ await deleteDoc(doc(db,"allowed",b.dataset.m));
+ showAdmin();
+ }catch(e){
+ alert("削除失敗："+e.message);
+ }
+ })
  );
 
  // ---------- 既存50問の登録 ----------
  document.getElementById("xls").addEventListener("change",async e=>{
-  const f=e.target.files[0];
-  const msg=document.getElementById("impMsg");
-
-  if(!f)return;
-
-  msg.textContent="読み込み中…";
-
-  try{
-   const XLSX=await import(
-    "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs"
-   );
-
-   const wb=XLSX.read(await f.arrayBuffer());
-   const ws=wb.Sheets["問題データ"];
-
-   if(!ws){
-    throw new Error(
-     "「問題データ」シートが見つかりません。"
-    );
-   }
-
-   const rows=XLSX.utils.sheet_to_json(ws,{defval:""});
-
-   const qs=rows
-    .filter(r=>r["番号"]!=="")
-    .map(r=>({
-     no:Number(r["番号"]),
-     pillar:String(r["柱"]),
-     text:String(r["問題文"]),
-     choices:[
-      String(r["ア"]),
-      String(r["イ"]),
-      String(r["ウ"]),
-      String(r["エ"])
-     ],
-     answer:String(r["正解"]).trim(),
-     explain:String(r["解説"]),
-     chapter:String(r["復習先（章）"]),
-     page:String(r["ページ"])
-    }));
-
-   const bad=qs.filter(q=>
-    !q.no||!KANA.includes(q.answer)
-   );
-
-   if(!qs.length||bad.length){
-    throw new Error(
-     "番号または正解（ア〜エ）が正しくない行があります。"
-    );
-   }
-
-   const batch=writeBatch(db);
-
-   (await getDocs(collection(db,"questions")))
-    .docs.forEach(d=>batch.delete(d.ref));
-
-   qs.forEach(q=>
-    batch.set(
-     doc(db,"questions","q"+String(q.no).padStart(3,"0")),
-     q
-    )
-   );
-
-   await batch.commit();
-
-   QS=qs.sort((a,b)=>a.no-b.no);
-
-   msg.textContent=`${qs.length}問を登録しました。`;
-
-  }catch(err){
-   msg.textContent="登録できませんでした："+err.message;
-  }
+ const f=e.target.files[0];
+ const msg=document.getElementById("impMsg");
+ if(!f)return;
+ msg.textContent="読み込み中…";
+ try{
+ const XLSX=await import(
+ "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs"
+ );
+ const wb=XLSX.read(await f.arrayBuffer());
+ const ws=wb.Sheets["問題データ"];
+ if(!ws){
+ throw new Error(
+ "「問題データ」シートが見つかりません。"
+ );
+ }
+ const rows=XLSX.utils.sheet_to_json(ws,{defval:""});
+ const qs=rows
+ .filter(r=>r["番号"]!=="")
+ .map(r=>({
+ no:Number(r["番号"]),
+ pillar:String(r["柱"]),
+ text:String(r["問題文"]),
+ choices:[
+ String(r["ア"]),
+ String(r["イ"]),
+ String(r["ウ"]),
+ String(r["エ"])
+ ],
+ answer:String(r["正解"]).trim(),
+ explain:String(r["解説"]),
+ chapter:String(r["復習先（章）"]),
+ page:String(r["ページ"])
+ }));
+ const bad=qs.filter(q=>
+ !q.no||!KANA.includes(q.answer)
+ );
+ if(!qs.length||bad.length){
+ throw new Error(
+ "番号または正解（ア〜エ）が正しくない行があります。"
+ );
+ }
+ const batch=writeBatch(db);
+ (await getDocs(collection(db,"questions")))
+ .docs.forEach(d=>batch.delete(d.ref));
+ qs.forEach(q=>
+ batch.set(
+ doc(db,"questions","q"+String(q.no).padStart(3,"0")),
+ q
+ )
+ );
+ await batch.commit();
+ QS=qs.sort((a,b)=>a.no-b.no);
+ msg.textContent=`${qs.length}問を登録しました。`;
+ }catch(err){
+ msg.textContent="登録できませんでした："+err.message;
+ }
  });
 
  // ---------- テキスト118問の登録 ----------
  document.getElementById("extraXls").addEventListener("change",async e=>{
-  const f=e.target.files[0];
-  const msg=document.getElementById("extraMsg");
+ const f=e.target.files[0];
+ const msg=document.getElementById("extraMsg");
+ if(!f)return;
+ msg.textContent="読み込み中…";
+ try{
+ const XLSX=await import(
+ "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs"
+ );
+ const wb=XLSX.read(await f.arrayBuffer());
+ const confirmSheet=wb.Sheets["追加・確認テスト"];
+ const sceneSheet=wb.Sheets["場面問題"];
+ if(!confirmSheet||!sceneSheet){
+ throw new Error(
+ "「追加・確認テスト」と「場面問題」の両方のシートが必要です。"
+ );
+ }
+ const confirmRows=XLSX.utils.sheet_to_json(
+ confirmSheet,{defval:""}
+ );
+ const sceneRows=XLSX.utils.sheet_to_json(
+ sceneSheet,{defval:""}
+ );
+ if(confirmRows.length!==51||sceneRows.length!==67){
+ throw new Error(
+ `問題数が一致しません。確認テスト${confirmRows.length}問、場面問題${sceneRows.length}問です。`
+ );
+ }
+ const newQuestions=[];
 
-  if(!f)return;
+ // 確認テスト：4択
+ confirmRows.forEach((r,i)=>{
+ newQuestions.push({
+ no:51+i,
+ type:"confirm",
+ pillar:String(r["章"]),
+ text:String(r["問題文"]),
+ choices:[
+ String(r["ア"]),
+ String(r["イ"]),
+ String(r["ウ"]),
+ String(r["エ"])
+ ],
+ answer:String(r["正解"]).trim(),
+ explain:"",
+ chapter:String(r["章"]),
+ page:String(r["本文ページ"])
+ });
+ });
 
-  msg.textContent="読み込み中…";
+ // 場面問題：3択
+ sceneRows.forEach((r,i)=>{
+ newQuestions.push({
+ no:102+i,
+ type:"scene",
+ pillar:String(r["章"]),
+ text:String(r["問題"]),
+ choices:[
+ String(r["ア"]),
+ String(r["イ"]),
+ String(r["ウ"])
+ ],
+ answer:String(r["正解"]).trim(),
+ explain:"",
+ chapter:String(r["章"]),
+ page:String(r["本文ページ"])
+ });
+ });
 
-  try{
-   const XLSX=await import(
-    "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs"
-   );
-
-   const wb=XLSX.read(await f.arrayBuffer());
-
-   const confirmSheet=wb.Sheets["追加・確認テスト"];
-   const sceneSheet=wb.Sheets["場面問題"];
-
-   if(!confirmSheet||!sceneSheet){
-    throw new Error(
-     "「追加・確認テスト」と「場面問題」の両方のシートが必要です。"
-    );
-   }
-
-   const confirmRows=XLSX.utils.sheet_to_json(
-    confirmSheet,{defval:""}
-   );
-
-   const sceneRows=XLSX.utils.sheet_to_json(
-    sceneSheet,{defval:""}
-   );
-
-   if(confirmRows.length!==51||sceneRows.length!==67){
-    throw new Error(
-     `問題数が一致しません。確認テスト${confirmRows.length}問、場面問題${sceneRows.length}問です。`
-    );
-   }
-
-   const newQuestions=[];
-
-   // 確認テスト：4択
-   confirmRows.forEach((r,i)=>{
-    newQuestions.push({
-     no:51+i,
-     type:"confirm",
-     pillar:String(r["章"]),
-     text:String(r["問題文"]),
-     choices:[
-      String(r["ア"]),
-      String(r["イ"]),
-      String(r["ウ"]),
-      String(r["エ"])
-     ],
-     answer:String(r["正解"]).trim(),
-     explain:"",
-     chapter:String(r["章"]),
-     page:String(r["本文ページ"])
-    });
-   });
-
-   // 場面問題：3択
-   sceneRows.forEach((r,i)=>{
-    newQuestions.push({
-     no:102+i,
-     type:"scene",
-     pillar:String(r["章"]),
-     text:String(r["問題"]),
-     choices:[
-      String(r["ア"]),
-      String(r["イ"]),
-      String(r["ウ"])
-     ],
-     answer:String(r["正解"]).trim(),
-     explain:"",
-     chapter:String(r["章"]),
-     page:String(r["本文ページ"])
-    });
-   });
-
-   const bad=newQuestions.filter(q=>
-    !q.text.trim()||
-    !KANA.includes(q.answer)||
-    q.choices.some(c=>!c.trim())||
-    (q.type==="scene"&&q.answer==="エ")
-   );
-
-   if(bad.length){
-    throw new Error(
-     `${bad.length}問に問題文・選択肢・正解の不備があります。登録は行いません。`
-    );
-   }
-
-   const batch=writeBatch(db);
-
-   const old=await getDocs(
-    collection(db,"practiceQuestions")
-   );
-
-   old.docs.forEach(d=>batch.delete(d.ref));
-
-   newQuestions.forEach(q=>{
-    batch.set(
-     doc(
-      db,
-      "practiceQuestions",
-      "p"+String(q.no).padStart(3,"0")
-     ),
-     q
-    );
-   });
-
-   await batch.commit();
-
-   EXTRA=newQuestions.sort((a,b)=>a.no-b.no);
-
-   msg.textContent=
-    `登録完了：確認テスト51問、場面問題67問、合計${EXTRA.length}問`;
-
-  }catch(err){
-   msg.textContent=
-    "登録できませんでした："+err.message;
-  }
+ const bad=newQuestions.filter(q=>
+ !q.text.trim()||
+ !KANA.includes(q.answer)||
+ q.choices.some(c=>!c.trim())||
+ (q.type==="scene"&&q.answer==="エ")
+ );
+ if(bad.length){
+ throw new Error(
+ `${bad.length}問に問題文・選択肢・正解の不備があります。登録は行いません。`
+ );
+ }
+ const batch=writeBatch(db);
+ const old=await getDocs(
+ collection(db,"practiceQuestions")
+ );
+ old.docs.forEach(d=>batch.delete(d.ref));
+ newQuestions.forEach(q=>{
+ batch.set(
+ doc(
+ db,
+ "practiceQuestions",
+ "p"+String(q.no).padStart(3,"0")
+ ),
+ q
+ );
+ });
+ await batch.commit();
+ EXTRA=newQuestions.sort((a,b)=>a.no-b.no);
+ msg.textContent=
+ `登録完了：確認テスト51問、場面問題67問、合計${EXTRA.length}問`;
+ }catch(err){
+ msg.textContent=
+ "登録できませんでした："+err.message;
+ }
  });
 
  // ---------- 追加118問の解説登録 ----------
  document.getElementById("explainXls").addEventListener("change",async e=>{
-  const f=e.target.files[0];
-  const msg=document.getElementById("explainMsg");
+ const f=e.target.files[0];
+ const msg=document.getElementById("explainMsg");
+ if(!f)return;
+ msg.textContent="解説データを確認中…";
+ try{
+ const XLSX=await import(
+ "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs"
+ );
+ const wb=XLSX.read(await f.arrayBuffer());
+ const ws=wb.Sheets["解説データ"];
+ if(!ws){
+ throw new Error(
+ "「解説データ」シートが見つかりません。"
+ );
+ }
+ const rows=XLSX.utils.sheet_to_json(ws,{defval:""});
+ if(rows.length!==118){
+ throw new Error(
+ `解説は118問必要です。現在${rows.length}問です。`
+ );
+ }
+ const explanations=rows.map(r=>({
+ no:Number(r["番号"]),
+ type:String(r["種類"]).trim(),
+ explain:String(r["解説"]).trim()
+ }));
+ const seen=new Set();
+ for(const r of explanations){
+ const expectedType=
+ r.no>=51&&r.no<=101?"confirm":
+ r.no>=102&&r.no<=168?"scene":"";
+ if(
+ !Number.isInteger(r.no)||
+ !expectedType||
+ r.type!==expectedType||
+ !r.explain||
+ seen.has(r.no)
+ ){
+ throw new Error(
+ `解説データに不備があります。番号：${r.no}`
+ );
+ }
+ seen.add(r.no);
+ }
+ if(seen.size!==118){
+ throw new Error(
+ "118問の番号がそろっていません。"
+ );
+ }
 
-  if(!f)return;
+ // Firebaseに登録済みの追加問題を確認
+ const current=await getDocs(
+ collection(db,"practiceQuestions")
+ );
+ const existing=new Map();
+ current.docs.forEach(d=>{
+ const q=d.data();
+ existing.set(q.no,{ref:d.ref,data:q});
+ });
+ if(existing.size!==118){
+ throw new Error(
+ `Firebaseの追加問題が118問ではありません。現在${existing.size}問です。`
+ );
+ }
+ for(const r of explanations){
+ const old=existing.get(r.no);
+ if(!old||old.data.type!==r.type){
+ throw new Error(
+ `問題番号${r.no}の登録内容が一致しません。`
+ );
+ }
+ }
 
-  msg.textContent="解説データを確認中…";
+ // 解説フィールドだけ更新する
+ // 問題文・選択肢・正解などは変更しない
+ const batch=writeBatch(db);
+ explanations.forEach(r=>{
+ const old=existing.get(r.no);
+ batch.update(old.ref,{
+ explain:r.explain
+ });
+ });
+ await batch.commit();
 
-  try{
-   const XLSX=await import(
-    "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs"
-   );
-
-   const wb=XLSX.read(await f.arrayBuffer());
-   const ws=wb.Sheets["解説データ"];
-
-   if(!ws){
-    throw new Error(
-     "「解説データ」シートが見つかりません。"
-    );
-   }
-
-   const rows=XLSX.utils.sheet_to_json(ws,{defval:""});
-
-   if(rows.length!==118){
-    throw new Error(
-     `解説は118問必要です。現在${rows.length}問です。`
-    );
-   }
-
-   const explanations=rows.map(r=>({
-    no:Number(r["番号"]),
-    type:String(r["種類"]).trim(),
-    explain:String(r["解説"]).trim()
-   }));
-
-   const seen=new Set();
-
-   for(const r of explanations){
-    const expectedType=
-     r.no>=51&&r.no<=101?"confirm":
-     r.no>=102&&r.no<=168?"scene":"";
-
-    if(
-     !Number.isInteger(r.no)||
-     !expectedType||
-     r.type!==expectedType||
-     !r.explain||
-     seen.has(r.no)
-    ){
-     throw new Error(
-      `解説データに不備があります。番号：${r.no}`
-     );
-    }
-
-    seen.add(r.no);
-   }
-
-   if(seen.size!==118){
-    throw new Error(
-     "118問の番号がそろっていません。"
-    );
-   }
-
-   // Firebaseに登録済みの追加問題を確認
-   const current=await getDocs(
-    collection(db,"practiceQuestions")
-   );
-
-   const existing=new Map();
-
-   current.docs.forEach(d=>{
-    const q=d.data();
-    existing.set(q.no,{ref:d.ref,data:q});
-   });
-
-   if(existing.size!==118){
-    throw new Error(
-     `Firebaseの追加問題が118問ではありません。現在${existing.size}問です。`
-    );
-   }
-
-   for(const r of explanations){
-    const old=existing.get(r.no);
-
-    if(!old||old.data.type!==r.type){
-     throw new Error(
-      `問題番号${r.no}の登録内容が一致しません。`
-     );
-    }
-   }
-
-   // 解説フィールドだけ更新する
-   // 問題文・選択肢・正解などは変更しない
-   const batch=writeBatch(db);
-
-   explanations.forEach(r=>{
-    const old=existing.get(r.no);
-
-    batch.update(old.ref,{
-     explain:r.explain
-    });
-   });
-
-   await batch.commit();
-
-   // 画面上の問題データにも解説を反映
-   const explainMap=new Map(
-    explanations.map(r=>[r.no,r.explain])
-   );
-
-   EXTRA=EXTRA.map(q=>({
-    ...q,
-    explain:explainMap.get(q.no)??q.explain
-   }));
-
-   msg.textContent=
-    "登録完了：追加118問の解説を更新しました。";
-
-  }catch(err){
-   msg.textContent=
-    "解説を登録できませんでした："+err.message;
-  }
+ // 画面上の問題データにも解説を反映
+ const explainMap=new Map(
+ explanations.map(r=>[r.no,r.explain])
+ );
+ EXTRA=EXTRA.map(q=>({
+ ...q,
+ explain:explainMap.get(q.no)??q.explain
+ }));
+ msg.textContent=
+ "登録完了：追加118問の解説を更新しました。";
+ }catch(err){
+ msg.textContent=
+ "解説を登録できませんでした："+err.message;
+ }
  });
 }
 </script>
