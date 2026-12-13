@@ -16,6 +16,10 @@
  --ng:#c00000;
  --sel:#fff2cc;
  --line:#d6dbe4;
+ --exam-color:#7030A0;
+ --confirm-color:#238636;
+ --scene-color:#9B4545;
+ --extra-color:#1F3864;
 }
 @media(prefers-color-scheme:dark){
  :root{
@@ -238,15 +242,7 @@ summary{cursor:pointer;font-weight:bold}
 .saved p{margin:4px 0 8px}
 .saved-title{font-weight:bold}
 
-/* ===== 練習モード別の配色 ===== */
-:root{
- --exam-color:#7030A0;
- --confirm-color:#238636;
- --scene-color:#9B4545;
- --extra-color:#1F3864;
-}
-
-/* モードに応じて問題画面の基本色を変更 */
+/* モード別の配色 */
 body.mode-exam,
 body.mode-review{
  --main:var(--exam-color);
@@ -261,7 +257,7 @@ body.mode-extra{
  --main:var(--extra-color);
 }
 
-/* ホーム画面の各練習ボタン */
+/* ホーム画面 */
 #startAll,
 #startAll.primary{
  background:var(--exam-color);
@@ -347,7 +343,7 @@ body.mode-extra{
  padding-left:9px;
 }
 
-/* 問題画面のモード表示 */
+/* 問題画面 */
 .mode-label{
  background:var(--main);
  color:#fff;
@@ -356,6 +352,7 @@ body.mode-extra{
  margin-bottom:10px;
  font-size:17px;
  font-weight:bold;
+ text-align:center;
 }
 </style>
 </head>
