@@ -53,6 +53,7 @@ summary{cursor:pointer;font-weight:bold}
 .feedback{border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:12px;background:var(--bg)}
 .saved{border:1px solid var(--line);border-radius:8px;padding:10px;margin:10px 0}
 .saved p{margin:4px 0 8px}
+.saved-title{font-weight:bold}
 </style>
 </head>
 <body>
@@ -90,7 +91,11 @@ let RESULTS=[];
 let exam=null;
 
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({
- "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ "&":"&amp;",
+ "<":"&lt;",
+ ">":"&gt;",
+ '"':"&quot;",
+ "'":"&#39;"
 }[c]));
 
 const on=(id,fn)=>{
@@ -110,11 +115,12 @@ const qByNo=no=>QS.find(q=>q.no===no);
 const extraByType=type=>EXTRA.filter(q=>q.type===type);
 
 // ---------- モード別の途中保存 ----------
-// 模試・確認テスト・場面問題を別々に保存する。
-// 復習モードとテキスト全問も、それぞれ独立して保存する。
-
 const PROGRESS_MODES=[
- "exam","review","confirm","scene","extra"
+ "exam",
+ "review",
+ "confirm",
+ "scene",
+ "extra"
 ];
 
 const MODE_NAMES={
@@ -130,43 +136,12 @@ function progressKey(mode){
  return "gpg-progress-"+me.uid+"-"+mode;
 }
 
-// 以前の単一保存データを、対応するモードへ引き継ぐ。
-function migrateOldProgress(){
- if(!me)return;
-
- try{
-  const oldKey="gpg-progress-"+me.uid;
-  const raw=localStorage.getItem(oldKey);
-  if(!raw)return;
-
-  const data=JSON.parse(raw);
-
-  if(
-   data &&
-   PROGRESS_MODES.includes(data.mode) &&
-   Array.isArray(data.list) &&
-   data.list.length
-  ){
-   const newKey=progressKey(data.mode);
-
-   // 新しい保存がある場合は上書きしない。
-   if(!localStorage.getItem(newKey)){
-    localStorage.setItem(newKey,raw);
-   }
-
-   localStorage.removeItem(oldKey);
-  }
- }catch(e){
-  console.error("以前の途中保存の引き継ぎに失敗しました",e);
- }
-}
-
 function saveProgress(){
- if(!exam||!me)return;
+ if(!exam||!me)return false;
 
  try{
   const key=progressKey(exam.mode);
-  if(!key)return;
+  if(!key)return false;
 
   localStorage.setItem(key,JSON.stringify({
    version:1,
@@ -179,8 +154,11 @@ function saveProgress(){
    prevWrong:[...exam.prevWrong],
    checked:[...exam.checked]
   }));
+
+  return true;
  }catch(e){
   console.error("途中保存に失敗しました",e);
+  return false;
  }
 }
 
@@ -224,9 +202,45 @@ function clearProgress(mode){
  }
 }
 
+// 以前の単一保存データを引き継ぐ。
+function migrateOldProgress(){
+ if(!me)return;
+
+ try{
+  const oldKey="gpg-progress-"+me.uid;
+  const raw=localStorage.getItem(oldKey);
+  if(!raw)return;
+
+  const data=JSON.parse(raw);
+
+  if(
+   !data ||
+   !PROGRESS_MODES.includes(data.mode) ||
+   !Array.isArray(data.list) ||
+   !data.list.length
+  ){
+   return;
+  }
+
+  const newKey=progressKey(data.mode);
+
+  if(!localStorage.getItem(newKey)){
+   localStorage.setItem(newKey,raw);
+  }
+
+  localStorage.removeItem(oldKey);
+ }catch(e){
+  console.error("以前の途中保存の引き継ぎに失敗しました",e);
+ }
+}
+
 function resumeExam(mode){
  const data=readProgress(mode);
- if(!data)return showHome();
+
+ if(!data){
+  alert("途中保存したデータが見つかりません。");
+  return showHome();
+ }
 
  exam={
   list:data.list,
@@ -242,27 +256,37 @@ function resumeExam(mode){
  showQ();
 }
 
-// ホーム画面にモードごとの保存状態を表示する。
+// 保存状態は、保存がない場合も常に表示する。
 function savedPanel(mode){
  const data=readProgress(mode);
- if(!data)return "";
+ const name=MODE_NAMES[mode];
+
+ if(!data){
+  return `
+ <div class="saved">
+ <p class="saved-title">${esc(name)}の途中保存</p>
+ <p class="note">保存された回答はありません。</p>
+ </div>`;
+ }
 
  const answered=data.list.filter(q=>data.ans[q.no]).length;
 
  return `
  <div class="saved">
- <p><b>途中保存あり</b></p>
+ <p class="saved-title">${esc(name)}の途中保存あり</p>
  <p>
  ${data.idx+1} / ${data.list.length}問目　
  回答済み ${answered}問
  </p>
+
  <button type="button" class="primary resume"
  data-mode="${mode}">
- ${esc(MODE_NAMES[mode])}の続きから再開する
+ 続きから再開する
  </button>
+
  <button type="button" class="discard"
  data-mode="${mode}">
- ${esc(MODE_NAMES[mode])}の途中保存を削除する
+ この途中保存を削除する
  </button>
  </div>`;
 }
@@ -412,6 +436,8 @@ function showHome(){
  全問に挑戦する
  </button>
 
+ <h2 style="margin-top:16px">前回の×と自信なし</h2>
+
  ${savedPanel("review")}
 
  <button id="startReview"
@@ -428,6 +454,7 @@ function showHome(){
  <h2>テキスト練習</h2>
 
  <h2>確認テスト（${confirmList.length}問）</h2>
+
  ${savedPanel("confirm")}
 
  <button id="startConfirm" class="primary"
@@ -521,8 +548,7 @@ function shuffleChoices(q){
 function startExam(list,full,mode="exam"){
  if(!list.length)return showHome();
 
- // 同じモードの途中保存だけを確認する。
- // 別モードの保存データは変更しない。
+ // 同じモードの保存だけ確認する。
  if(readProgress(mode)){
   const name=MODE_NAMES[mode];
 
@@ -594,7 +620,6 @@ function showQ(){
  </p>
  </div>`:"";
 
- // 確認テスト・場面問題は全問回答後だけ結果ボタンを表示。
  const finishButton=instant
   ?(answered===n
    ?'<button id="finish" class="primary">結果を見る</button>'
@@ -713,7 +738,10 @@ function showQ(){
  });
 
  on("quit",()=>{
-  saveProgress();
+  if(!saveProgress()){
+   alert("途中保存に失敗しました。ブラウザの保存設定を確認してください。");
+   return;
+  }
   exam=null;
   showHome();
  });
@@ -793,8 +821,7 @@ async function grade(){
   }
  }
 
- // 終了したモードの途中保存だけ削除する。
- // ほかのモードの途中保存は残す。
+ // 終了した練習の保存だけ削除する。
  clearProgress(exam.mode);
 
  const item=(no,showMine)=>{
