@@ -514,7 +514,12 @@ function showQ() {
  </div>
  </details>
 
- <button id="finish" class="primary">答え合わせ</button>
+ ${instant
+  ? (answered === n
+    ? '<button id="finish" class="primary">結果を見る</button>'
+    : "")
+  : '<button id="finish" class="primary">答え合わせ</button>'}
+
  <button id="quit">やめてホームへ（途中保存します）</button>
  `;
 
@@ -1092,7 +1097,7 @@ async function showAdmin() {
 
    await batch.commit();
    QS = qs.sort((a, b) => a.no - b.no);
-   msg.textContent = `${qs.length}問を登録しました.`;
+   msg.textContent = `${qs.length}問を登録しました。`;
 
   } catch (err) {
    msg.textContent = "登録できませんでした：" + err.message;
