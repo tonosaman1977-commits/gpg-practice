@@ -84,7 +84,9 @@ button.small{
  padding:6px 10px;
  margin:0;
 }
-button:focus-visible,input:focus-visible{
+button:focus-visible,
+input:focus-visible,
+select:focus-visible{
  outline:3px solid #f0a500;
  outline-offset:2px;
 }
@@ -354,6 +356,60 @@ body.mode-extra{
  font-weight:bold;
  text-align:center;
 }
+
+/* 出題方法の選択 */
+.order-box{
+ border:1px solid var(--line);
+ border-radius:8px;
+ padding:12px;
+ margin:12px 0;
+ background:var(--bg);
+}
+.order-box label{
+ display:block;
+ font-size:15px;
+ font-weight:bold;
+ margin-bottom:6px;
+}
+.order-box select{
+ width:100%;
+ font-size:16px;
+ padding:10px;
+ border:1px solid var(--line);
+ border-radius:8px;
+ background:var(--card);
+ color:var(--text);
+}
+.order-box p{
+ margin:6px 0 0;
+}
+
+/* LINE内ブラウザの案内 */
+.browser-warning{
+ border:2px solid #d97706;
+ background:#fff7e6;
+ color:#513000;
+ border-radius:8px;
+ padding:14px;
+ margin-bottom:14px;
+}
+.browser-warning h2{
+ color:#8a4500;
+}
+.browser-warning p{
+ margin:8px 0;
+}
+.browser-warning ol{
+ padding-left:24px;
+ margin:8px 0;
+}
+.browser-warning li{
+ margin-bottom:6px;
+}
+.browser-warning a{
+ color:#0645ad;
+ overflow-wrap:anywhere;
+}
 </style>
 </head>
 <body>
@@ -418,6 +474,74 @@ const pillars=()=>{
 const qByNo=no=>QS.find(q=>q.no===no);
 const extraByType=type=>EXTRA.filter(q=>q.type===type);
 
+// ---------- LINE内ブラウザの判定 ----------
+function isLineBrowser(){
+ return /Line\//i.test(navigator.userAgent);
+}
+
+function lineBrowserWarning(){
+ if(!isLineBrowser())return "";
+
+ const url=esc(location.href);
+
+ return `
+ <div class="browser-warning" role="alert">
+ <h2>LINEから開いている方へ</h2>
+ <p>
+ LINE内のブラウザでは、Googleログイン後に
+ 画面が真っ白になる場合があります。
+ </p>
+ <p>
+ <b>ChromeまたはSafariで開いてください。</b>
+ </p>
+ <ol>
+ <li>このページのURLをコピーしてください。</li>
+ <li>ChromeまたはSafariを開いてください。</li>
+ <li>コピーしたURLを貼り付けて開いてください。</li>
+ <li>Googleでログインしてください。</li>
+ </ol>
+ <p class="note" style="color:#513000">
+ ページのURL：<br>
+ <a href="${url}">${url}</a>
+ </p>
+ </div>`;
+}
+
+// ---------- 出題方法 ----------
+const ORDER_RANDOM="random";
+const ORDER_SEQUENTIAL="sequential";
+
+function selectedOrder(){
+ const el=document.getElementById("questionOrder");
+ return el&&el.value===ORDER_SEQUENTIAL
+ ?ORDER_SEQUENTIAL
+ :ORDER_RANDOM;
+}
+
+function orderName(order){
+ return order===ORDER_SEQUENTIAL
+ ?"問題番号順"
+ :"ランダム";
+}
+
+function orderSelector(){
+ return `
+ <div class="order-box">
+ <label for="questionOrder">出題方法を選択</label>
+ <select id="questionOrder">
+ <option value="random" selected>
+ ランダム出題（標準）
+ </option>
+ <option value="sequential">
+ 問題番号順に出題
+ </option>
+ </select>
+ <p class="note">
+ 出題方法は、新しく練習を始めるときに適用されます。
+ </p>
+ </div>`;
+}
+
 // ---------- モード別の途中保存 ----------
 const PROGRESS_MODES=[
  "exam",
@@ -472,7 +596,8 @@ function saveProgress(){
  ans:exam.ans,
  unsure:[...exam.unsure],
  prevWrong:[...exam.prevWrong],
- checked:[...exam.checked]
+ checked:[...exam.checked],
+ order:exam.order||ORDER_RANDOM
  }));
  return true;
  }catch(e){
@@ -553,7 +678,8 @@ function resumeExam(mode){
  ans:data.ans,
  unsure:new Set(data.unsure),
  prevWrong:new Set(data.prevWrong),
- checked:new Set(data.checked)
+ checked:new Set(data.checked),
+ order:data.order||ORDER_RANDOM
  };
  setModeColor(mode);
  showQ();
@@ -574,6 +700,7 @@ function savedPanel(mode){
  <div class="saved" data-mode="${mode}">
  <p class="saved-title">${esc(name)}の途中保存あり</p>
  <p>${data.idx+1} / ${data.list.length}問目　回答済み ${answered}問</p>
+ <p class="note">出題方法：${orderName(data.order)}</p>
  <button type="button" class="primary resume" data-mode="${mode}">
  続きから再開する
  </button>
@@ -645,6 +772,7 @@ onAuthStateChanged(auth,async user=>{
 function showLogin(){
  setModeColor(null);
  $app.innerHTML=`
+ ${lineBrowserWarning()}
  <section class="card">
  <h2>ログイン</h2>
  <p>受講生専用です。登録されたGoogleアカウントでログインしてください。</p>
@@ -711,6 +839,13 @@ function showHome(){
  const sceneList=extraByType("scene");
 
  $app.innerHTML=`
+ ${lineBrowserWarning()}
+
+ <section class="card">
+ <h2>出題方法</h2>
+ ${orderSelector()}
+ </section>
+
  <section class="card">
  <h2 class="heading-exam">予想模試（全${QS.length}問）</h2>
  ${savedPanel("exam")}
@@ -771,7 +906,7 @@ function showHome(){
  </button>
 
  <p class="note">
- 毎回ランダム出題します。
+ 出題方法は画面上部で選択できます。
  テキスト練習の結果は模試の履歴に影響しません。
  </p>
  </section>
@@ -799,11 +934,11 @@ function showHome(){
 
  bindSavedButtons();
 
- on("startAll",()=>startExam(QS.slice(),true,"exam"));
- on("startReview",()=>startExam(reviewList,false,"review"));
- on("startConfirm",()=>startExam(confirmList,false,"confirm"));
- on("startScene",()=>startExam(sceneList,false,"scene"));
- on("startExtra",()=>startExam(EXTRA.slice(),false,"extra"));
+ on("startAll",()=>startExam(QS.slice(),true,"exam",selectedOrder()));
+ on("startReview",()=>startExam(reviewList,false,"review",selectedOrder()));
+ on("startConfirm",()=>startExam(confirmList,false,"confirm",selectedOrder()));
+ on("startScene",()=>startExam(sceneList,false,"scene",selectedOrder()));
+ on("startExtra",()=>startExam(EXTRA.slice(),false,"extra",selectedOrder()));
  on("goHist",showHistory);
  on("goAdmin",showAdmin);
 }
@@ -830,7 +965,7 @@ function shuffleChoices(q){
 }
 
 // ---------- 出題 ----------
-function startExam(list,full,mode="exam"){
+function startExam(list,full,mode="exam",order=ORDER_RANDOM){
  if(!list.length)return showHome();
 
  if(readProgress(mode)){
@@ -847,11 +982,16 @@ function startExam(list,full,mode="exam"){
  const last=RESULTS[RESULTS.length-1];
  const shuffled=list.slice();
 
+ if(order===ORDER_SEQUENTIAL){
+ shuffled.sort((a,b)=>a.no-b.no);
+ }else{
  for(let i=shuffled.length-1;i>0;i--){
  const j=Math.floor(Math.random()*(i+1));
  [shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];
  }
+ }
 
+ // 選択肢のランダム化は従来どおり維持する
  const randomizedList=shuffled.map(q=>shuffleChoices(q));
 
  exam={
@@ -862,7 +1002,10 @@ function startExam(list,full,mode="exam"){
  ans:{},
  unsure:new Set(),
  prevWrong:new Set(last?last.wrong||[]:[]),
- checked:new Set()
+ checked:new Set(),
+ order:order===ORDER_SEQUENTIAL
+ ?ORDER_SEQUENTIAL
+ :ORDER_RANDOM
  };
 
  setModeColor(mode);
@@ -919,6 +1062,8 @@ function showQ(){
 
  $app.innerHTML=`
  <div class="mode-label">${esc(modeLabel(exam.mode))}</div>
+
+ <p class="note">出題方法：${orderName(exam.order)}</p>
 
  <div class="bar">
  <span>${exam.idx+1} / ${n}問目</span>
